@@ -16,19 +16,40 @@ body {
 }
 
 #app {
+  position: relative;
   width: 430px;
   height: 932px;
   background: #161b22;
-  display: flex;
-  justify-content: center;
-  align-items: center;
   overflow: hidden;
 }
 
-h1 {
-  font-family: 'Mitr', sans-serif;
-  font-weight: 600;
-  font-size: 2rem;
-  color: #c9d1d9;
-  letter-spacing: 0.04em;
+#island-canvas {
+  display: block;
+  width: 430px;
+  height: 932px;
+  touch-action: none;
+}
+
+/* Cat speech bubble — bottom-center overlay */
+.cat-bubble {
+  position: absolute;
+  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.92);
+  color: #1a1a1a;
+  font-family: 'Sarabun', sans-serif;
+  font-size: 0.95rem;
+  font-weight: 500;
+  padding: 10px 18px;
+  border-radius: 20px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+
+.cat-bubble.flash {
+  background: rgba(249, 115, 22, 0.92);
+  color: #fff;
 }
