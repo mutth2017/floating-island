@@ -26,6 +26,9 @@ export function eggProgress(type: EggType, count: number): EggProgress {
 
 export const isPityReady = (missStreak: number): boolean => missStreak >= ECONOMY_PHASE2.pityEggs
 
+/** 1 = the next egg is certain to be B or better. */
+export const eggsUntilSure = (missStreak: number): number => Math.max(1, ECONOMY_PHASE2.pityEggs + 1 - missStreak)
+
 /** The real chances for the next egg. With pity ready only B, A and S are left, in the same proportion. */
 export function rankOdds(type: EggType, missStreak: number): RankOdds {
   const table = ECONOMY_PHASE2.eggOdds[type]

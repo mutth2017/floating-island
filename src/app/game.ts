@@ -4,7 +4,7 @@ import { ANIMALS, STARTER_ANIMAL_ID, type AnimalDef } from '../data/animals'
 import { BUILDINGS, BUILDING_IDS, type BuildingDef } from '../data/buildings'
 import { BUILDING_QUIZZES } from '../data/quizQuestions'
 import { DECORATION_IDS, SHOP_ITEMS, type ShopItemDef } from '../data/shopItems'
-import { companionBonus, eggProgress, hatchEgg, rankOdds, walkingAnimals, type EggProgress, type EggType, type RankOdds } from '../engine/eggs'
+import { companionBonus, eggProgress, eggsUntilSure, hatchEgg, rankOdds, walkingAnimals, type EggProgress, type EggType, type RankOdds } from '../engine/eggs'
 import { quoteBuild, type BuildQuote } from '../engine/build'
 import { canSelectQuest } from '../engine/coins'
 import { isCardComplete, makeDrugQuiz, type DrugCardInput, type DrugQuestion } from '../engine/drugQuiz'
@@ -664,10 +664,10 @@ export const buildingEggProgress = (building: BuildingRow): EggProgress =>
 
 export const goldenEggProgress = (state: GameState): EggProgress => eggProgress('golden', state.weeklyGoalsPassed)
 
-/** Chances for the next egg of this type, and how far pity is. */
-export function nextEggOdds(state: GameState, type: EggType): { odds: RankOdds; missStreak: number } {
+/** Chances for the next egg of this type, and within how many eggs B or better is certain. */
+export function nextEggOdds(state: GameState, type: EggType): { odds: RankOdds; eggsUntilSure: number } {
   const streak = state.phase2 ? missStreak(state.phase2) : 0
-  return { odds: rankOdds(type, streak), missStreak: streak }
+  return { odds: rankOdds(type, streak), eggsUntilSure: eggsUntilSure(streak) }
 }
 
 export const companionId = (state: GameState): string =>

@@ -17,6 +17,7 @@ const RING_SLOTS = 7
 const PATH_RADIUS = 3.35
 const WALK_SPEED = 0.16
 const HAPPY_SECONDS = 2.4
+const ANIMAL_SCALE = 1.1
 
 /** Slot 0 is the centre. Slots 1 to 7 go round from the front left, so no plot stands right in front of the centre. */
 export function slotPosition(slot: number): THREE.Vector3 {
@@ -111,6 +112,7 @@ export class TownScene extends SceneBase implements GameScene {
         return
       }
       const object = createAnimal(id)
+      object.scale.setScalar(ANIMAL_SCALE)
       this.walkers.set(id, { object, offset, happyLeft: 0 })
       this.islandGroup.add(object)
     })

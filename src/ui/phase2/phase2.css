@@ -36,3 +36,116 @@
 .debug-panel { position: fixed; top: 70px; left: 8px; z-index: 20; padding: 8px; border-radius: 12px; background: #fffc; font-size: 13px; }
 .debug-panel div { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .debug-panel .btn { min-height: 30px; padding: 2px 10px; }
+
+/* --- Eggs and animals --- */
+.egg {
+  --shell: #fbe3c0;
+  --shade: #e9bd86;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 72px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 8%, var(--shell) 32%, var(--shade) 100%);
+}
+.egg.golden { --shell: #ffd95e; --shade: #e09a12; }
+.egg-mark { font-size: 22px; }
+.egg.big { width: 150px; height: 194px; }
+.egg.big .egg-mark { font-size: 56px; }
+.egg-row { display: flex; gap: 12px; margin: 0 -16px; padding: 4px 16px 8px; overflow-x: auto; }
+.egg-btn {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  flex: none;
+  min-width: 104px;
+  padding: 14px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+}
+.egg-progress > * + * { margin-top: 10px; }
+.odds { width: 100%; margin: 8px 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.odds th, .odds td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: center; }
+.odds tbody tr:last-child > * { border-bottom: 0; }
+
+.rank {
+  --rank: #6b6258;
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--rank);
+  color: #fff;
+  font-family: var(--head);
+  font-weight: 600;
+  line-height: 1;
+}
+.rank-C { --rank: #2f7d3f; }
+.rank-B { --rank: #1f6fc0; }
+.rank-A { --rank: #7a3fc9; }
+.rank-S { --rank: #a85f00; background: linear-gradient(135deg, #a85f00, #c23c1c); }
+
+.animal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.animal-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 4px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  font-size: 14px;
+  text-align: center;
+}
+.animal-card .rank { position: absolute; top: 8px; left: 8px; }
+.animal-card.walking { border: 2px solid var(--accent); }
+.animal-card small { color: var(--accent); font-weight: 600; }
+.animal-card.missing { background: #f5ead8; color: var(--ink-soft); }
+.animal-pic { width: 100%; max-width: 110px; aspect-ratio: 1; object-fit: contain; font-size: 48px; }
+.animal-pic.shadow { filter: brightness(0); opacity: 0.28; }
+.animal-pic.big { width: 220px; max-width: 220px; }
+.hearts { color: #d6336c; letter-spacing: 1px; }
+
+.hatch-result { justify-items: center; text-align: center; }
+.hatch-stage { --glow: transparent; position: relative; display: grid; place-items: center; height: 240px; margin: 0 auto; isolation: isolate; }
+.hatch-stage::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 260px;
+  height: 240px;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+}
+.rank-glow-D { --glow: #d9cfc0; }
+.rank-glow-C { --glow: #8fdc9c; }
+.rank-glow-B { --glow: #7fbdf7; }
+.rank-glow-A { --glow: #b98cf5; }
+.rank-glow-S { --glow: #ffc53d; }
+/* S also gets slowly turning rays */
+.rank-glow-S::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#ffd25a 0 12deg, transparent 12deg 30deg);
+  mask: radial-gradient(closest-side, #000 30%, transparent);
+  -webkit-mask: radial-gradient(closest-side, #000 30%, transparent);
+  animation: rays 14s linear infinite;
+}
+.egg.shake { transform-origin: 50% 90%; animation: egg-shake 0.43s ease-in-out 3; }
+.egg.crack { animation: egg-crack 0.45s ease-in forwards; }
+.hatch-stage.open .animal-pic { animation: animal-in 0.5s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes rays { to { transform: rotate(1turn); } }
+@keyframes egg-shake { 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+@keyframes egg-crack { 40% { transform: scale(1.12); } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes animal-in { from { transform: scale(0.3); } }
+@media (prefers-reduced-motion: reduce) {
+  .rank-glow-S::after, .hatch-stage.open .animal-pic { animation: none; }
+}

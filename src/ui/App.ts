@@ -1,4 +1,4 @@
-import { buildingLevels, islandAnimals, type Game } from '../app/game'
+import { buildingLevels, islandAnimals, type Game, unopenedEggs } from '../app/game'
 import { IslandScene } from '../scene/IslandScene'
 import { getGreeting } from '../scene/greetings'
 import type { GameScene } from '../scene/SceneBase'
@@ -61,7 +61,8 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
     for (const button of nav.querySelectorAll('button')) {
       if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page')
       else button.removeAttribute('aria-current')
-      button.classList.toggle('has-gift', button.dataset.tab === 'week' && state.unopenedBoxes.length > 0)
+      button.classList.toggle('has-gift', (button.dataset.tab === 'week' && state.unopenedBoxes.length > 0) ||
+        (button.dataset.tab === 'eggs' && unopenedEggs(state).length > 0))
     }
     scene?.setActive(tab === 'island')
     scene?.setBuildings(buildingLevels(state))

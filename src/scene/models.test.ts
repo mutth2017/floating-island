@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { describe, it, expect } from 'vitest'
+import { ANIMALS } from '../data/animals'
 import { BUILDINGS } from '../data/buildings'
+import { ANIMAL_MODEL_IDS, createAnimal } from './createAnimal'
 import { createBuilding } from './createBuilding'
 
 const LEVELS = [1, 2, 3] as const
@@ -30,4 +32,20 @@ describe('town models', () => {
       expect(new Set(sizes.map(s => s.triangles)).size).toBe(3)
     })
   }
+})
+
+describe('animal models', () => {
+  it('every animal in the collection has its own model, all about the same size', () => {
+    expect([...ANIMAL_MODEL_IDS].sort()).toEqual(ANIMALS.map(a => a.id).sort())
+    const shapes = ANIMAL_MODEL_IDS.map(id => {
+      const mesh = createAnimal(id)
+      const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3())
+      expect(size.y, id).toBeGreaterThan(1.1)
+      expect(size.y, id).toBeLessThan(2.1)
+      const triangles = mesh.geometry.getAttribute('position').count / 3
+      expect(triangles, id).toBeLessThan(2500)
+      return `${triangles}:${size.toArray().map(n => n.toFixed(2))}`
+    })
+    expect(new Set(shapes).size).toBe(ANIMALS.length)
+  })
 })
