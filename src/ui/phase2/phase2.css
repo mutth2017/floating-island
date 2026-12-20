@@ -33,7 +33,7 @@
 .honor span { display: block; line-height: 38px; }
 .btn.option { margin-top: 0 !important; background: var(--card); border: 1px solid #a88f6c; color: var(--ink); font-weight: 500; white-space: normal; }
 .form input + label { margin-top: 4px; }
-.debug-panel { position: fixed; top: 70px; left: 8px; z-index: 20; padding: 8px; border-radius: 12px; background: #fffc; font-size: 13px; }
+.debug-panel { position: fixed; top: calc(var(--safe-top) + 70px); left: 8px; z-index: 20; padding: 8px; border-radius: 12px; background: #fffc; font-size: 13px; }
 .debug-panel div { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .debug-panel .btn { min-height: 30px; padding: 2px 10px; }
 
