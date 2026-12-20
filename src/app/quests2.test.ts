@@ -173,3 +173,21 @@ describe('garden', () => {
     await fails(game.pickQuest('garden_big', at(5, 9)), 'once_per_day')
   })
 })
+
+describe('switching phase 2 off again', () => {
+  it('keeps coins and finished quests, and an unfinished phase 2 pick does not hold a place', async () => {
+    const { repo, game, pick, complete } = await setup('garden')
+    await complete('garden_small', at(5))
+    await pick('garden_tiny', at(5))
+    const on = await game.load(at(5))
+    const phase1 = new Game(repo, 'mut')
+    const off = await phase1.load(at(5))
+    expect(off.balance).toBe(on.balance)
+    expect(off.quests).toHaveLength(1)
+    expect(off.picks.map(p => p.questId)).toEqual(['garden_small'])
+    await phase1.pickQuest('library_tiny', at(5))
+    await phase1.pickQuest('library_tiny', at(5))
+    await fails(phase1.pickQuest('library_tiny', at(5)), 'picks_full')
+    await fails(phase1.pickQuest('garden_tiny', at(5)), 'not_built')
+  })
+})

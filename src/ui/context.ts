@@ -1,5 +1,5 @@
 import type { Game, GameState } from '../app/game'
-import type { IslandScene } from '../scene/IslandScene'
+import type { GameScene } from '../scene/SceneBase'
 
 export type Tab = 'island' | 'quests' | 'shop' | 'eggs' | 'week'
 
@@ -12,13 +12,15 @@ export interface Phase2Ui {
   tabs: TabDef[]
   screens: Screens
   openSettings(ctx: AppContext): void
+  createScene(canvas: HTMLCanvasElement): GameScene
+  onBuildingTap(ctx: AppContext, buildingId: string): void
   /** Runs once after the first draw */
   start(ctx: AppContext): void
 }
 
 export interface AppContext {
   game: Game
-  scene: IslandScene | null
+  scene: GameScene | null
   state: GameState
   /** Reloads state from storage and redraws the current screen. */
   refresh(): Promise<void>

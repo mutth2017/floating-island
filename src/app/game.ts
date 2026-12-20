@@ -16,7 +16,7 @@ import { getQuizStatus, isQuizPassed, type QuizStatus } from '../engine/quiz'
 import { checkPurchase, type PurchaseCheck } from '../engine/shop'
 import { getGameDay, getGameWeek, toLocalIso } from '../engine/time'
 import { areTiersValid, type Tiers } from '../engine/tiers'
-import type { Difficulty } from '../engine/types'
+import type { BuildingLevel, Difficulty } from '../engine/types'
 import { checkUpgrade, listUpgradeNeeds, type UpgradeInput, type UpgradeNeeds } from '../engine/upgrade'
 import { summarizeWeek, type WeekSummary } from '../engine/weekSummary'
 import { checkWeeklyGoal, pickWeeklyBoxReward, type WeeklyBoxResult } from '../engine/weeklyGoal'
@@ -159,7 +159,8 @@ export class Game {
       books,
       library,
       settings,
-      picks: picks?.picks ?? [],
+      // With phase 2 off, an unfinished phase 2 pick is left out so it does not hold a place.
+      picks: (picks?.picks ?? []).filter(p => this.phase2 || p.doneQuestRowId || questDef(p.questId).area === LIBRARY_ID),
       ownedItemIds: inventory.filter(i => i.quantity > 0).map(i => i.itemId),
       quizAttempts,
       weekSummary: summarizeWeek(week.weekStart, gameDay, quests, wallet),
@@ -600,6 +601,9 @@ export function buildingDef(buildingId: string): BuildingDef {
 export function buildingRow(state: GameState, buildingId: string): BuildingRow | undefined {
   return (state.phase2?.buildings ?? [state.library]).find(b => b.buildingId === buildingId)
 }
+
+export const buildingLevels = (state: GameState): Record<string, BuildingLevel> =>
+  Object.fromEntries((state.phase2?.buildings ?? [state.library]).map(b => [b.buildingId, b.level]))
 
 export function tierOf(state: GameState, buildingId: string): Difficulty {
   return state.phase2?.buildingTiers.find(t => t.building_id === buildingId)?.tier ?? state.settings.libraryDifficulty

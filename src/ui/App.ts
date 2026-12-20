@@ -1,6 +1,7 @@
-import type { Game } from '../app/game'
+import { buildingLevels, type Game } from '../app/game'
 import { IslandScene } from '../scene/IslandScene'
 import { getGreeting } from '../scene/greetings'
+import type { GameScene } from '../scene/SceneBase'
 import type { AppContext, Phase2Ui, Screens, Tab, TabDef } from './context'
 import { h, toast } from './dom'
 import { errorText } from './messages'
@@ -40,9 +41,9 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
       h('span', { class: 'tab-icon', 'aria-hidden': 'true' }, t.icon), t.label)))
   root.append(canvas, h('header', { class: 'top' }, coins, settingsButton), bubble, screen, nav)
 
-  let scene: IslandScene | null = null
+  let scene: GameScene | null = null
   try {
-    scene = new IslandScene(canvas)
+    scene = phase2 ? phase2.createScene(canvas) : new IslandScene(canvas)
   } catch (e) {
     // The quest loop must keep working even if WebGL is unavailable.
     console.error(e)
@@ -63,8 +64,9 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
       button.classList.toggle('has-gift', button.dataset.tab === 'week' && state.unopenedBoxes.length > 0)
     }
     scene?.setActive(tab === 'island')
-    scene?.setLibraryLevel(state.library.level)
+    scene?.setBuildings(buildingLevels(state))
     scene?.setDecorations(state.ownedItemIds)
+    scene?.setAnimals?.(['orange_cat'])
     if (tab !== 'island') {
       const top = screen.scrollTop
       screen.replaceChildren(screens[tab]!(ctx))
@@ -98,7 +100,7 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
     },
   }
 
-  if (scene) scene.onLibraryTap = () => ctx.go('quests')
+  if (scene) scene.onBuildingTap = id => (phase2 ? phase2.onBuildingTap(ctx, id) : ctx.go('quests'))
   // Coming back to the app may mean a new game day.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void ctx.refresh()
