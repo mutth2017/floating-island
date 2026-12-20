@@ -28,4 +28,6 @@ export const ECONOMY_PHASE2 = {
   freeBuildings: 3,          // LOCKED: the library counts as one of them
   buildPrice: 250,           // LOCKED
   tierQuota: { hard: 2, medium: 3, easy: 3 } as const, // LOCKED
+  drugQuizMinCards: 4,       // LOCKED
+  englishStreakDays: 3,      // LOCKED: days in a row that open the bonus quest
 } as const

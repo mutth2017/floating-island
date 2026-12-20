@@ -14,3 +14,22 @@
 .pick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pick span { min-height: 68px; font-weight: 600; }
 .choice input:disabled + span { opacity: 0.5; cursor: default; }
+.building-tabs { display: flex; gap: 8px; margin: 0 -16px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
+.building-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #a88f6c;
+  border-radius: 999px;
+  background: var(--card);
+  white-space: nowrap;
+}
+.building-tab[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.honor span { min-height: 56px; font-weight: 600; }
+.honor input:checked + span::before { content: '✓ '; }
+.honor span { display: block; line-height: 38px; }
+.btn.option { margin-top: 0 !important; background: var(--card); border: 1px solid #a88f6c; color: var(--ink); font-weight: 500; white-space: normal; }
+.form input + label { margin-top: 4px; }

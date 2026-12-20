@@ -48,7 +48,7 @@ export function renderQuests(ctx: AppContext): HTMLElement {
   )
 }
 
-const rewardText = (coins: number) =>
+export const rewardText = (coins: number) =>
   coins > 0 ? `ได้ ${coins} เหรียญ` : 'เหรียญวันนี้เต็มแล้ว ยังได้ EXP'
 
 function pickCard(ctx: AppContext, pick: DailyPick): HTMLElement {
@@ -77,7 +77,7 @@ function pickCard(ctx: AppContext, pick: DailyPick): HTMLElement {
       h('button', { class: 'btn primary', type: 'button', onclick: send }, 'ส่งหลักฐาน')))
 }
 
-function bookCard(ctx: AppContext, book: BookRow): HTMLElement {
+export function bookCard(ctx: AppContext, book: BookRow): HTMLElement {
   return h('li', { class: 'card item' },
     h('div', { class: 'grow' },
       h('strong', {}, book.title),

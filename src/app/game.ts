@@ -1,12 +1,16 @@
 // Connects pure engine rules to storage. All rule decisions come from src/engine.
-import { QUEST_DEFS, type QuestDef } from '../data/quests'
+import { ALL_QUESTS, type QuestDef } from '../data/quests'
 import { BUILDINGS, BUILDING_IDS, type BuildingDef } from '../data/buildings'
 import { BUILDING_QUIZZES } from '../data/quizQuestions'
 import { DECORATION_IDS, SHOP_ITEMS, type ShopItemDef } from '../data/shopItems'
 import { quoteBuild, type BuildQuote } from '../engine/build'
 import { canSelectQuest } from '../engine/coins'
+import { isCardComplete, makeDrugQuiz, type DrugCardInput, type DrugQuestion } from '../engine/drugQuiz'
 import { isSummaryComplete, validateBook, type BookFailReason } from '../engine/evidence'
+import { isBonusUnlocked, languageStreak, studyWeek } from '../engine/language'
 import { validatePageEvidence, type PageCheckFailReason } from '../engine/pageCheck'
+import { checkEvidence, recordEvidence, type EvidenceFailReason, type FieldAnswer } from '../engine/questEvidence'
+import type { Rng } from '../engine/rng'
 import { assessQuestReward, questCoinsOnDay, totalExp, type QuestReward } from '../engine/questReward'
 import { getQuizStatus, isQuizPassed, type QuizStatus } from '../engine/quiz'
 import { checkPurchase, type PurchaseCheck } from '../engine/shop'
@@ -18,7 +22,7 @@ import { summarizeWeek, type WeekSummary } from '../engine/weekSummary'
 import { checkWeeklyGoal, pickWeeklyBoxReward, type WeeklyBoxResult } from '../engine/weeklyGoal'
 import { DEFAULT_PLAYER } from '../storage/db'
 import type {
-  BookRow, BoxRow, BuildingRow, DailyPick, DailyPicksRow, InventoryRow, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
+  BookRow, BoxRow, BuildingRow, DailyPick, DailyPicksRow, DrugCardRow, InventoryRow, Language, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
 } from '../storage/db'
 import { exportAll, importAll } from '../storage/exportImport'
 import type { Phase2Rows, StorageRepo, Writes } from '../storage/repo'
@@ -45,6 +49,11 @@ export type GameErrorCode =
   | 'box_missing'
   | 'cannot_build'
   | 'tiers_invalid'
+  | EvidenceFailReason
+  | QuestBlock
+
+/** Why a quest cannot be picked right now */
+export type QuestBlock = 'not_built' | 'bonus_locked' | 'wrong_hour' | 'once_per_day' | 'cards_needed'
 
 export class GameError extends Error {
   constructor(readonly code: GameErrorCode) {
@@ -85,12 +94,17 @@ export interface SubmitInput {
   endPage: number
   photo: string | null
   summary: string[]
+  /** One answer per entry in the quest's `fields` */
+  answers?: FieldAnswer[]
+  language?: Language
 }
 
 export interface SubmitResult {
   reward: QuestReward
-  bookBefore: BookRow
-  bookAfter: BookRow
+  quest: QuestRow
+  /** Null for quests without a book */
+  bookBefore: BookRow | null
+  bookAfter: BookRow | null
   pagesRead: number
   /** True when this quest completed the weekly goal */
   weeklyGoalReached: boolean
@@ -169,7 +183,7 @@ export class Game {
 
   // --- Books ---
 
-  saveBook(input: { id?: string; title: string; totalPages: number; lastReadPage: number }): Promise<void> {
+  saveBook(input: { id?: string; title: string; totalPages: number; lastReadPage: number; buildingId?: string }): Promise<void> {
     return this.run(async () => {
       const problem = validateBook(input)
       if (problem) throw new GameError(problem)
@@ -179,6 +193,7 @@ export class Game {
         title: input.title.trim(),
         totalPages: input.totalPages,
         lastReadPage: input.lastReadPage,
+        ...(input.buildingId && input.buildingId !== LIBRARY_ID ? { building_id: input.buildingId } : {}),
       })
     })
   }
@@ -191,9 +206,12 @@ export class Game {
 
   pickQuest(questId: string, now: Date): Promise<void> {
     return this.run(async () => {
-      questDef(questId)
-      const { gameDay, picks } = await this.read(now)
-      if (!canSelectQuest(picks.length)) throw new GameError('picks_full')
+      const def = questDef(questId)
+      const state = await this.read(now)
+      const { gameDay, picks } = state
+      const block = questBlock(state, def, now)
+      if (block) throw new GameError(block)
+      if (!def.bonus && !canSelectQuest(mainPickCount(picks))) throw new GameError('picks_full')
       const next = [...picks, { id: newId('pick'), questId, doneQuestRowId: null }]
       await this.repo.commit({ dailyPicks: [this.picksRow(gameDay, next)] })
     })
@@ -210,30 +228,44 @@ export class Game {
   submitQuest(input: SubmitInput, now: Date): Promise<SubmitResult> {
     return this.run(async () => {
       const state = await this.read(now)
-      const { gameDay, quests, library } = state
+      const { gameDay, quests } = state
       const def = questDef(input.questId)
-      const book = state.books.find(b => b.id === input.bookId)
-      if (!book) throw new GameError('book_missing')
+      const building = buildingRow(state, def.area)
+      if (!building) throw new GameError('not_built')
+      const book = def.pagesRequired > 0
+        ? state.books.find(b => b.id === input.bookId && bookBuilding(b) === def.area) ?? null
+        : null
+      if (def.pagesRequired > 0 && !book) throw new GameError('book_missing')
 
       let picks = state.picks
       const pick = picks.find(p => p.id === input.pickId)
       if (pick?.doneQuestRowId) throw new GameError('already_done')
       if (!pick) {
         // The form was opened before 04:00 and sent after it: carry the pick into the new day.
-        if (!canSelectQuest(picks.length)) throw new GameError('picks_full')
+        if (!def.bonus && !canSelectQuest(mainPickCount(picks))) throw new GameError('picks_full')
         picks = [...picks, { id: input.pickId, questId: def.id, doneQuestRowId: null }]
       }
 
-      const check = validatePageEvidence({
-        startPage: input.startPage,
-        endPage: input.endPage,
-        lastReadPage: book.lastReadPage,
-        bookTotalPages: book.totalPages,
-        questSize: def.size,
-      })
-      if (!check.valid) throw new GameError(check.reason!)
-      if (def.evidenceType === 'photo' && !input.photo) throw new GameError('photo_missing')
+      if (book) {
+        const check = validatePageEvidence({
+          startPage: input.startPage,
+          endPage: input.endPage,
+          lastReadPage: book.lastReadPage,
+          bookTotalPages: book.totalPages,
+          questSize: def.size,
+        })
+        if (!check.valid) throw new GameError(check.reason!)
+      }
+      const fields = def.fields ?? []
+      const answers = input.answers ?? []
+      const problem = checkEvidence(fields, answers)
+      if (problem) throw new GameError(problem)
+      const evidence = recordEvidence(fields, answers)
+      const photo = evidence.photo ?? input.photo
+      if (def.evidenceType === 'photo' && !photo) throw new GameError('photo_missing')
       if (def.summaryRequired && !isSummaryComplete(input.summary)) throw new GameError('summary_missing')
+
+      const language = languageFor(state, def, input.language)
 
       const reward = assessQuestReward({
         questId: def.id, area: def.area, size: def.size, gameDay, history: quests, catActive: CAT_ACTIVE,
@@ -248,27 +280,27 @@ export class Game {
         area: def.area,
         size: def.size,
         evidence_type: def.evidenceType,
-        evidence_value: `หน้า ${input.startPage} ถึง ${input.endPage}`,
+        evidence_value: [book && `หน้า ${input.startPage} ถึง ${input.endPage}`, evidence.value].filter(Boolean).join(' · '),
         done_at: doneAt,
         game_day: gameDay,
         coins: reward.coins,
         source: 'game',
         quest_id: def.id,
-        book_id: book.id,
-        start_page: input.startPage,
-        end_page: input.endPage,
+        ...(book ? { book_id: book.id, start_page: input.startPage, end_page: input.endPage } : {}),
         ...(def.summaryRequired ? { summary: input.summary.map(s => s.trim()).filter(Boolean) } : {}),
+        ...(evidence.lines.length > 0 ? { summary: evidence.lines } : {}),
+        ...(language ? { language } : {}),
       }
-      const bookAfter = { ...book, lastReadPage: Math.max(book.lastReadPage, input.endPage) }
+      const bookAfter = book && { ...book, lastReadPage: Math.max(book.lastReadPage, input.endPage) }
 
       const weekly = this.weeklyRewardWrites(state, [...quests, questRow], state.settings, now)
 
       await this.repo.commit({
         quests: [questRow],
-        books: [bookAfter],
-        buildings: library.questDays.includes(gameDay)
+        books: bookAfter ? [bookAfter] : [],
+        buildings: building.questDays.includes(gameDay)
           ? []
-          : [{ ...library, questDays: [...library.questDays, gameDay] }],
+          : [{ ...building, questDays: [...building.questDays, gameDay] }],
         dailyPicks: [this.picksRow(gameDay, picks.map(p =>
           p.id === input.pickId ? { ...p, doneQuestRowId: rowId } : p))],
         wallet: [
@@ -277,16 +309,43 @@ export class Game {
         ],
         settings: weekly?.settings ?? [],
         boxes: weekly?.boxes ?? [],
-        photos: def.evidenceType === 'photo' && input.photo
-          ? [{ id: rowId, player_id: this.playerId, data_url: input.photo }]
+        photos: def.evidenceType === 'photo' && photo
+          ? [{ id: rowId, player_id: this.playerId, data_url: photo }]
           : [],
+        drugCards: evidence.card ? [this.cardRow(`card_${rowId}`, evidence.card, doneAt)] : [],
+        languageTrack: language ? [{
+          id: this.playerId, player_id: this.playerId, language,
+          zh_start_week: state.phase2!.languageTrack[0]?.zh_start_week ?? (language === 'zh' ? state.week.weekStart : null),
+        }] : [],
       })
       return {
-        reward, bookBefore: book, bookAfter,
-        pagesRead: input.endPage - input.startPage + 1,
+        reward, quest: questRow, bookBefore: book, bookAfter,
+        pagesRead: book ? input.endPage - input.startPage + 1 : 0,
         weeklyGoalReached: weekly !== null,
       }
     })
+  }
+
+  // --- Drug cards ---
+
+  /** Adds or corrects a card outside a quest. Pays nothing. */
+  saveDrugCard(card: DrugCardInput & { id?: string }, now: Date): Promise<void> {
+    return this.run(async () => {
+      const state = await this.read(now)
+      if (!state.phase2) throw new GameError('unknown_item')
+      if (!isCardComplete(card)) throw new GameError('card_incomplete')
+      const old = state.phase2.drugCards.find(c => c.id === card.id)
+      await this.repo.commit({
+        drugCards: [this.cardRow(old?.id ?? newId('card'), card, old?.created_at ?? toLocalIso(now))],
+      })
+    })
+  }
+
+  private cardRow(id: string, card: DrugCardInput, createdAt: string): DrugCardRow {
+    return {
+      id, player_id: this.playerId, name: card.name.trim(), group: card.group.trim(),
+      indication: card.indication.trim(), side_effect: card.side_effect.trim(), created_at: createdAt,
+    }
   }
 
   // --- Weekly goal ---
@@ -472,9 +531,46 @@ export class Game {
 }
 
 export function questDef(questId: string): QuestDef {
-  const def = QUEST_DEFS.find(q => q.id === questId)
+  const def = ALL_QUESTS.find(q => q.id === questId)
   if (!def) throw new GameError('unknown_item')
   return def
+}
+
+/** Picks that use one of the 3 daily places. */
+export const mainPickCount = (picks: readonly DailyPick[]): number =>
+  picks.filter(p => !questDef(p.questId).bonus).length
+
+export const bookBuilding = (book: BookRow): string => book.building_id ?? LIBRARY_ID
+
+/** Why this quest cannot be picked now, or null when it can. The daily limit is checked apart. */
+export function questBlock(state: GameState, def: QuestDef, now: Date): QuestBlock | null {
+  if (!buildingRow(state, def.area)) return 'not_built'
+  if (def.bonus && !englishStreak(state).bonusOpen) return 'bonus_locked'
+  if (def.hours && (now.getHours() < def.hours.from || now.getHours() >= def.hours.to)) return 'wrong_hour'
+  if (def.oncePerDay && state.picks.some(p => p.questId === def.id)) return 'once_per_day'
+  if (def.fields?.some(f => f.kind === 'drugQuiz') && drugQuiz(state, def, Math.random).length === 0) return 'cards_needed'
+  return null
+}
+
+/** New questions from the player's own cards; empty while there are too few cards. */
+export function drugQuiz(state: GameState, def: QuestDef, rng: Rng): DrugQuestion[] {
+  const field = def.fields?.find(f => f.kind === 'drugQuiz')
+  return field?.kind === 'drugQuiz' ? makeDrugQuiz(state.phase2?.drugCards ?? [], field.questions, rng) : []
+}
+
+export function englishStreak(state: GameState): { days: number; bonusOpen: boolean } {
+  const days = state.quests.filter(q => q.language === 'en').map(q => q.game_day)
+  return { days: languageStreak(days, state.gameDay), bonusOpen: isBonusUnlocked(days, state.gameDay) }
+}
+
+/** Which week of learning Chinese this is. Week 1 until the first Chinese quest. */
+export const chineseWeek = (state: GameState): number =>
+  studyWeek(state.phase2?.languageTrack[0]?.zh_start_week ?? null, state.week.weekStart)
+
+function languageFor(state: GameState, def: QuestDef, chosen?: Language): Language | null {
+  if (!state.phase2 || buildingDef(def.area).uses !== 'language') return null
+  if (def.bonus) return 'en'
+  return chosen ?? state.phase2.languageTrack[0]?.language ?? 'en'
 }
 
 /** What a quest would pay if it were completed right now. */

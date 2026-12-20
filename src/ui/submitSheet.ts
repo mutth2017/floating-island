@@ -1,19 +1,19 @@
 import { ECONOMY } from '../config/economy'
-import { questDef, type SubmitResult } from '../app/game'
+import { bookBuilding, questDef, type SubmitResult } from '../app/game'
 import { SUMMARY_LINES } from '../engine/evidence'
 import type { BookRow, DailyPick } from '../storage/db'
 import type { AppContext } from './context'
 import { h, openSheet, progressBar } from './dom'
 import { errorText } from './messages'
 import { parsePage } from './parse'
-import { photoToDataUrl } from './photo'
-import { getPraise } from './praise'
+import { createPhotoField } from './photoField'
+import { getPraise, getQuestPraise } from './praise'
 
 export const isFinished = (book: BookRow) => book.lastReadPage >= book.totalPages
 
 export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
   const def = questDef(pick.questId)
-  const books = ctx.state.books.filter(b => !isFinished(b))
+  const books = ctx.state.books.filter(b => !isFinished(b) && bookBuilding(b) === def.area)
   const sheet = openSheet(def.title)
   const lastBookId = ctx.state.quests.at(-1)?.book_id
 
@@ -43,42 +43,15 @@ export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
   end.addEventListener('input', updateHint)
   fillStart()
 
-  // Photo
-  let photo: string | null = null
-  let photoJob = 0
-  const preview = h('img', { class: 'photo-preview', alt: 'รูปหน้าหนังสือที่ถ่าย', hidden: true })
-  const onPhoto = async (event: Event) => {
-    const input = event.target as HTMLInputElement
-    const file = input.files?.[0]
-    if (!file) return
-    const job = ++photoJob
-    error.textContent = ''
-    send.disabled = true
-    try {
-      const url = await photoToDataUrl(file)
-      if (job !== photoJob) return
-      photo = url
-      preview.src = url
-      preview.hidden = false
-    } catch (e) {
-      console.error(e)
-      error.textContent = 'เปิดรูปนี้ไม่ได้ ลองถ่ายใหม่อีกครั้งนะครับ'
-    } finally {
-      input.value = ''
-      if (job === photoJob) send.disabled = false
-    }
-  }
-  const photoFields = def.evidenceType === 'photo' && h('div', { class: 'photo-field' },
-    h('label', { class: 'btn' }, 'ถ่ายรูปหน้าหนังสือ',
-      h('input', { class: 'sr-only', type: 'file', accept: 'image/*', capture: 'environment', onchange: onPhoto })),
-    h('label', { class: 'btn quiet' }, 'เลือกจากคลังรูป',
-      h('input', { class: 'sr-only', type: 'file', accept: 'image/*', onchange: onPhoto })),
-    preview,
-  )
+  const photo = def.evidenceType === 'photo' ? createPhotoField('ถ่ายรูปหน้าหนังสือ', 'รูปหน้าหนังสือที่ถ่าย',
+    busy => { send.disabled = busy }, message => { error.textContent = message }) : null
 
   // Summary
-  const lines = def.summaryRequired
-    ? Array.from({ length: SUMMARY_LINES }, (_, i) =>
+  // Phase 2 market quest: an idea to try, next to the pages
+  const extra = def.fields?.find(f => f.kind === 'lines')
+  const lineCount = def.summaryRequired ? SUMMARY_LINES : extra?.kind === 'lines' ? extra.count : 0
+  const lines = lineCount > 0
+    ? Array.from({ length: lineCount }, (_, i) =>
         h('input', { type: 'text', maxlength: 200, 'aria-label': `สรุปบรรทัดที่ ${i + 1}`, placeholder: `บรรทัดที่ ${i + 1}` }))
     : []
 
@@ -95,8 +68,9 @@ export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
         bookId: select.value,
         startPage: parsePage(start.value),
         endPage: parsePage(end.value),
-        photo,
+        photo: photo?.get() ?? null,
         summary: lines.map(l => l.value),
+        answers: extra && [{ lines: lines.map(l => l.value) }],
       }, new Date())
     } catch (e) {
       error.textContent = errorText(e)
@@ -114,27 +88,29 @@ export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
       h('div', {}, h('label', { for: 'q-start' }, 'จากหน้า'), start),
       h('div', {}, h('label', { for: 'q-end' }, 'ถึงหน้า'), end)),
     hint,
-    photoFields,
-    lines.length > 0 && h('p', { class: 'label' }, 'สรุป 3 บรรทัด'),
+    photo?.element,
+    lines.length > 0 && h('p', { class: 'label' }, extra?.kind === 'lines' ? extra.label : 'สรุป 3 บรรทัด'),
     ...lines,
     error, send,
   ))
   end.focus()
 }
 
-function showSuccess(ctx: AppContext, result: SubmitResult): void {
+export function showSuccess(ctx: AppContext, result: SubmitResult): void {
   const { reward, bookBefore, bookAfter, pagesRead, weeklyGoalReached } = result
   const sheet = openSheet('ส่งสำเร็จ')
   const bar = progressBar(reward.capUsedBefore, ECONOMY.dailyCoinCap, 'เหรียญเควสต์วันนี้')
   sheet.body.append(h('div', { class: 'success' },
     h('p', { class: 'coin-float' }, reward.coins > 0 ? `+${reward.coins} 🪙` : 'ทำได้แล้ว!'),
-    h('p', { class: 'praise' }, getPraise({
-      title: bookAfter.title,
-      totalPages: bookAfter.totalPages,
-      pageBefore: bookBefore.lastReadPage,
-      pageAfter: bookAfter.lastReadPage,
-      pagesRead,
-    })),
+    h('p', { class: 'praise' }, bookBefore && bookAfter
+      ? getPraise({
+          title: bookAfter.title,
+          totalPages: bookAfter.totalPages,
+          pageBefore: bookBefore.lastReadPage,
+          pageAfter: bookAfter.lastReadPage,
+          pagesRead,
+        })
+      : getQuestPraise(result.quest, ctx.state.quests)),
     h('p', { class: 'exp' }, `EXP +${reward.exp}`),
     h('div', { class: 'cap' },
       h('div', { class: 'row' },

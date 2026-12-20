@@ -4,7 +4,7 @@ import { h, openSheet, toast } from './dom'
 import { errorText } from './messages'
 import { parsePage } from './parse'
 
-export function openBookSheet(ctx: AppContext, book?: BookRow): void {
+export function openBookSheet(ctx: AppContext, book?: BookRow, buildingId?: string): void {
   const sheet = openSheet(book ? 'แก้ไขหนังสือ' : 'เพิ่มหนังสือ')
   const numeric = { type: 'text', inputmode: 'numeric', autocomplete: 'off' }
   const title = h('input', { id: 'book-title', type: 'text', maxlength: 120, autocomplete: 'off', value: book?.title })
@@ -19,6 +19,7 @@ export function openBookSheet(ctx: AppContext, book?: BookRow): void {
     try {
       await ctx.game.saveBook({
         id: book?.id,
+        buildingId: book ? book.building_id : buildingId,
         title: title.value,
         totalPages: parsePage(pages.value),
         lastReadPage: book ? book.lastReadPage : last.value.trim() === '' ? 0 : parsePage(last.value),
