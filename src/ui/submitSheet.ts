@@ -104,7 +104,7 @@ export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
       return
     }
     sheet.close()
-    showSuccess(result)
+    showSuccess(ctx, result)
     await ctx.refresh()
   }
 
@@ -122,7 +122,8 @@ export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
   end.focus()
 }
 
-function showSuccess({ reward, bookBefore, bookAfter, pagesRead }: SubmitResult): void {
+function showSuccess(ctx: AppContext, result: SubmitResult): void {
+  const { reward, bookBefore, bookAfter, pagesRead, weeklyGoalReached } = result
   const sheet = openSheet('ส่งสำเร็จ')
   const bar = progressBar(reward.capUsedBefore, ECONOMY.dailyCoinCap, 'เหรียญเควสต์วันนี้')
   sheet.body.append(h('div', { class: 'success' },
@@ -142,7 +143,11 @@ function showSuccess({ reward, bookBefore, bookAfter, pagesRead }: SubmitResult)
       bar),
     reward.capExceeded && h('p', { class: 'note' },
       'เหรียญวันนี้เต็มแล้ว แต่ยังได้ EXP เต็มและนับวันอ่านเหมือนเดิม พักได้สบายใจเลยครับ'),
-    h('button', { class: 'btn primary wide', type: 'button', onclick: () => sheet.close() }, 'เยี่ยมเลย'),
+    weeklyGoalReached && h('p', { class: 'note' },
+      `ถึงเป้าสัปดาห์แล้ว! ได้อีก ${ECONOMY.weeklyRewardCoins} เหรียญ กับกล่องรางวัล 1 กล่อง`),
+    weeklyGoalReached
+      ? h('button', { class: 'btn primary wide', type: 'button', onclick: () => { sheet.close(); ctx.go('week') } }, 'ไปเปิดกล่อง')
+      : h('button', { class: 'btn primary wide', type: 'button', onclick: () => sheet.close() }, 'เยี่ยมเลย'),
   ))
   // Moves after the first paint so the change is visible.
   const fill = bar.firstElementChild as HTMLElement

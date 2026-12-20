@@ -51,7 +51,10 @@ export function openSettingsSheet(ctx: AppContext): void {
     h('p', { class: 'hint' }, 'ยิ่งยาก ยิ่งอัปเกรดถูกลง ตัวเลขคือราคาและวันที่อ่านของเลเวล 2/3'),
 
     radios('goal', 'เป้าสัปดาห์ (วันที่ทำเควสต์)', days.map(n => ({ id: n, label: String(n) })), settings.weeklyGoal,
-      value => ctx.act(() => ctx.game.updateSettings({ weeklyGoal: value }, new Date()))),
+      value => ctx.act(async () => {
+        const reached = await ctx.game.updateSettings({ weeklyGoal: value }, new Date())
+        if (reached) toast('ถึงเป้าสัปดาห์แล้ว! มีกล่องรออยู่ในหน้าสัปดาห์')
+      })),
 
     h('p', { class: 'label' }, 'สำรองข้อมูล'),
     h('p', { class: 'hint' }, 'ข้อมูลอยู่ในเครื่องนี้เท่านั้น ส่งออกเก็บไว้สัปดาห์ละครั้งจะอุ่นใจกว่า'),

@@ -18,6 +18,7 @@ const MESSAGES: Record<GameErrorCode, string> = {
   cannot_upgrade: 'เงื่อนไขอัปเกรดยังไม่ครบครับ',
   quiz_unavailable: 'สัปดาห์นี้ทำแบบฝึกไปแล้ว สัปดาห์หน้ามาลองใหม่ได้ครับ',
   setting_invalid: 'ค่านี้ใช้ไม่ได้ครับ',
+  box_missing: 'กล่องนี้เปิดไปแล้วครับ',
 }
 
 export function errorText(error: unknown): string {

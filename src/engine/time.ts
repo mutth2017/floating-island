@@ -44,3 +44,9 @@ export function toLocalIso(now: Date): string {
     `${offset >= 0 ? '+' : '-'}${p(Math.floor(abs / 60))}:${p(abs % 60)}`
   )
 }
+
+/** The 7 game days of a week, Monday first. */
+export function weekDays(weekStart: string): string[] {
+  const [y, m, d] = weekStart.split('-').map(Number) as [number, number, number]
+  return Array.from({ length: 7 }, (_, i) => fmtDate(new Date(y, m - 1, d + i)))
+}

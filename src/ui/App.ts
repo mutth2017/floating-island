@@ -7,6 +7,7 @@ import { errorText } from './messages'
 import { renderQuests } from './questScreen'
 import { openSettingsSheet } from './settingsSheet'
 import { renderShop } from './shopScreen'
+import { renderWeek } from './weekScreen'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'island', label: 'เกาะ', icon: '🏝️' },
@@ -15,12 +16,10 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'week', label: 'สัปดาห์', icon: '🗓️' },
 ]
 
-const soon = () => h('div', { class: 'screen-inner' }, h('p', { class: 'empty' }, 'กำลังสร้าง'))
-
 const SCREENS: Record<Exclude<Tab, 'island'>, (ctx: AppContext) => HTMLElement> = {
   quests: renderQuests,
   shop: renderShop,
-  week: soon,
+  week: renderWeek,
 }
 
 export async function startApp(root: HTMLElement, game: Game): Promise<void> {
@@ -58,6 +57,7 @@ export async function startApp(root: HTMLElement, game: Game): Promise<void> {
     for (const button of nav.querySelectorAll('button')) {
       if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page')
       else button.removeAttribute('aria-current')
+      button.classList.toggle('has-gift', button.dataset.tab === 'week' && state.unopenedBoxes.length > 0)
     }
     scene?.setActive(tab === 'island')
     scene?.setLibraryLevel(state.library.level)

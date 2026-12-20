@@ -1,7 +1,7 @@
 // Connects pure engine rules to storage. All rule decisions come from src/engine.
 import { QUEST_DEFS, type QuestDef } from '../data/quests'
 import { LIBRARY_QUIZ } from '../data/quizQuestions'
-import { SHOP_ITEMS, type ShopItemDef } from '../data/shopItems'
+import { DECORATION_IDS, SHOP_ITEMS, type ShopItemDef } from '../data/shopItems'
 import { canSelectQuest } from '../engine/coins'
 import { isSummaryComplete, validateBook, type BookFailReason } from '../engine/evidence'
 import { validatePageEvidence, type PageCheckFailReason } from '../engine/pageCheck'
@@ -11,12 +11,14 @@ import { checkPurchase, type PurchaseCheck } from '../engine/shop'
 import { getGameDay, getGameWeek, toLocalIso } from '../engine/time'
 import type { Difficulty } from '../engine/types'
 import { checkUpgrade, listUpgradeNeeds, type UpgradeInput, type UpgradeNeeds } from '../engine/upgrade'
+import { summarizeWeek, type WeekSummary } from '../engine/weekSummary'
+import { checkWeeklyGoal, pickWeeklyBoxReward, type WeeklyBoxResult } from '../engine/weeklyGoal'
 import { DEFAULT_PLAYER } from '../storage/db'
 import type {
-  BookRow, BuildingRow, DailyPick, DailyPicksRow, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
+  BookRow, BoxRow, BuildingRow, DailyPick, DailyPicksRow, InventoryRow, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
 } from '../storage/db'
 import { exportAll, importAll } from '../storage/exportImport'
-import type { StorageRepo } from '../storage/repo'
+import type { StorageRepo, Writes } from '../storage/repo'
 import { ECONOMY } from '../config/economy'
 
 /** Phase 1: the orange cat always walks on the island. */
@@ -36,6 +38,7 @@ export type GameErrorCode =
   | 'cannot_upgrade'
   | 'quiz_unavailable'
   | 'setting_invalid'
+  | 'box_missing'
 
 export class GameError extends Error {
   constructor(readonly code: GameErrorCode) {
@@ -57,6 +60,9 @@ export interface GameState {
   picks: DailyPick[]
   ownedItemIds: string[]
   quizAttempts: QuizAttemptRow[]
+  weekSummary: WeekSummary
+  weeklyClaimed: boolean
+  unopenedBoxes: BoxRow[]
 }
 
 export interface SubmitInput {
@@ -74,6 +80,8 @@ export interface SubmitResult {
   bookBefore: BookRow
   bookAfter: BookRow
   pagesRead: number
+  /** True when this quest completed the weekly goal */
+  weeklyGoalReached: boolean
 }
 
 export class Game {
@@ -99,7 +107,7 @@ export class Game {
     const { repo, playerId } = this
     await repo.initPlayer(playerId, now)
     const gameDay = getGameDay(now)
-    const [quests, wallet, books, library, settings, picks, inventory, quizAttempts] = await Promise.all([
+    const [quests, wallet, books, library, settings, picks, inventory, quizAttempts, boxes] = await Promise.all([
       repo.getQuestsForPlayer(playerId),
       repo.getWalletHistory(playerId),
       repo.getBooks(playerId),
@@ -108,11 +116,13 @@ export class Game {
       repo.getDailyPicks(playerId, gameDay),
       repo.getInventory(playerId),
       repo.getQuizAttempts(playerId),
+      repo.getBoxes(playerId),
     ])
     if (!library || !settings) throw new Error('Player data is incomplete')
+    const week = getGameWeek(now)
     return {
       gameDay,
-      week: getGameWeek(now),
+      week,
       balance: wallet.reduce((sum, t) => sum + t.amount, 0),
       exp: totalExp(quests),
       questCoinsToday: questCoinsOnDay(quests, gameDay),
@@ -124,6 +134,9 @@ export class Game {
       picks: picks?.picks ?? [],
       ownedItemIds: inventory.filter(i => i.quantity > 0).map(i => i.itemId),
       quizAttempts,
+      weekSummary: summarizeWeek(week.weekStart, gameDay, quests, wallet),
+      weeklyClaimed: boxes.some(b => b.week_start === week.weekStart),
+      unopenedBoxes: boxes.filter(b => b.opened_at === null),
     }
   }
 
@@ -221,6 +234,8 @@ export class Game {
       }
       const bookAfter = { ...book, lastReadPage: Math.max(book.lastReadPage, input.endPage) }
 
+      const weekly = this.weeklyRewardWrites(state, [...quests, questRow], state.settings, now)
+
       await this.repo.commit({
         quests: [questRow],
         books: [bookAfter],
@@ -229,15 +244,69 @@ export class Game {
           : [{ ...library, questDays: [...library.questDays, gameDay] }],
         dailyPicks: [this.picksRow(gameDay, picks.map(p =>
           p.id === input.pickId ? { ...p, doneQuestRowId: rowId } : p))],
-        wallet: reward.coins > 0
-          ? [this.tx(`tx_${rowId}`, reward.coins, 'quest', rowId, now)]
-          : [],
+        wallet: [
+          ...(reward.coins > 0 ? [this.tx(`tx_${rowId}`, reward.coins, 'quest', rowId, now)] : []),
+          ...(weekly?.wallet ?? []),
+        ],
+        settings: weekly?.settings ?? [],
+        boxes: weekly?.boxes ?? [],
         photos: def.evidenceType === 'photo' && input.photo
           ? [{ id: rowId, player_id: this.playerId, data_url: input.photo }]
           : [],
       })
-      return { reward, bookBefore: book, bookAfter, pagesRead: input.endPage - input.startPage + 1 }
+      return {
+        reward, bookBefore: book, bookAfter,
+        pagesRead: input.endPage - input.startPage + 1,
+        weeklyGoalReached: weekly !== null,
+      }
     })
+  }
+
+  // --- Weekly goal ---
+
+  /** Rows that pay this week's reward, or null if the goal is not met or was already paid. */
+  private weeklyRewardWrites(
+    state: GameState, quests: QuestRow[], settings: SettingsRow, now: Date,
+  ): Pick<Writes, 'wallet' | 'settings' | 'boxes'> | null {
+    const { weekStart } = state.week
+    const { canClaim } = checkWeeklyGoal({
+      questDaysThisWeek: summarizeWeek(weekStart, state.gameDay, quests, []).questDays,
+      weeklyGoal: settings.weeklyGoal,
+      alreadyClaimedThisWeek: state.weeklyClaimed,
+    })
+    if (!canClaim) return null
+    return {
+      wallet: [this.tx(`tx_${this.playerId}_weekly_${weekStart}`, ECONOMY.weeklyRewardCoins, 'weekly_reward', weekStart, now)],
+      settings: [{ ...settings, weeklyGoalClaimedWeek: weekStart }],
+      boxes: [{
+        id: `${this.playerId}_${weekStart}`, player_id: this.playerId,
+        week_start: weekStart, opened_at: null, reward: null,
+      }],
+    }
+  }
+
+  /** `random` is 0 to 1 (exclusive), like Math.random(). */
+  openBox(boxId: string, random: number, now: Date): Promise<WeeklyBoxResult> {
+    return this.run(async () => {
+      const state = await this.read(now)
+      const box = state.unopenedBoxes.find(b => b.id === boxId)
+      if (!box) throw new GameError('box_missing')
+      const result = pickWeeklyBoxReward(
+        { ownedDecorationIds: state.ownedItemIds, allDecorationIds: DECORATION_IDS },
+        Math.floor(random * 1_000_000),
+      )
+      const isCoins = result.type === 'coins'
+      await this.repo.commit({
+        boxes: [{ ...box, opened_at: toLocalIso(now), reward: isCoins ? 'coins' : result.decorationId }],
+        wallet: isCoins ? [this.tx(`tx_box_${box.id}`, result.coins, 'box_reward', box.id, now)] : [],
+        inventory: isCoins ? [] : [this.decorationRow(result.decorationId)],
+      })
+      return result
+    })
+  }
+
+  private decorationRow(itemId: string): InventoryRow {
+    return { id: `${this.playerId}_${itemId}`, player_id: this.playerId, itemId, quantity: 1 }
   }
 
   // --- Shop and upgrades ---
@@ -251,9 +320,7 @@ export class Game {
       await this.repo.commit({
         wallet: [this.tx(newId('tx'), -item.price, 'shop_purchase', item.id, now)],
         // Treats are eaten on the spot, so only decorations are stored.
-        inventory: item.type === 'decoration'
-          ? [{ id: `${this.playerId}_${item.id}`, player_id: this.playerId, itemId: item.id, quantity: 1 }]
-          : [],
+        inventory: item.type === 'decoration' ? [this.decorationRow(item.id)] : [],
       })
     })
   }
@@ -299,18 +366,23 @@ export class Game {
 
   // --- Settings and backup ---
 
-  updateSettings(change: { weeklyGoal?: number; libraryDifficulty?: Difficulty }, now: Date): Promise<void> {
+  /** Returns true when a lower goal is already met, which pays this week's reward right away. */
+  updateSettings(change: { weeklyGoal?: number; libraryDifficulty?: Difficulty }, now: Date): Promise<boolean> {
     return this.run(async () => {
-      const { settings, library } = await this.read(now)
+      const state = await this.read(now)
+      const { settings, library } = state
       const next = { ...settings, ...change }
       if (!Number.isInteger(next.weeklyGoal) ||
           next.weeklyGoal < ECONOMY.weeklyGoalMin || next.weeklyGoal > ECONOMY.weeklyGoalMax) {
         throw new GameError('setting_invalid')
       }
+      const weekly = this.weeklyRewardWrites(state, state.quests, next, now)
       await this.repo.commit({
         settings: [next],
+        ...weekly,
         buildings: [{ ...library, difficulty: next.libraryDifficulty }],
       })
+      return weekly !== null
     })
   }
 

@@ -191,3 +191,71 @@ describe('library upgrade', () => {
     expect([b.balance, b.exp, b.library, b.ownedItemIds]).toEqual([a.balance, a.exp, a.library, a.ownedItemIds])
   })
 })
+
+describe('weekly goal and box', () => {
+  it('pays 100 coins and one box on the 5th day, once, outside the daily cap', async () => {
+    const s = await setup()
+    for (let d = 14; d < 18; d++) expect((await read(s, 'tiny', at(d))).weeklyGoalReached).toBe(false)
+    for (let i = 0; i < 2; i++) await s.game.load(at(18))
+    const r = await read(s, 'big', at(18))
+    expect(r.weeklyGoalReached).toBe(true)
+    expect((await read(s, 'big', at(18))).weeklyGoalReached).toBe(false)
+    expect((await read(s, 'big', at(18))).reward.capUsedAfter).toBe(150)
+    expect((await read(s, 'tiny', at(19))).weeklyGoalReached).toBe(false)
+    const st = await s.game.load(at(19))
+    expect(st.wallet.filter(t => t.reason === 'weekly_reward').map(t => t.amount)).toEqual([100])
+    expect(st.unopenedBoxes).toHaveLength(1)
+    expect(st.weeklyClaimed).toBe(true)
+    expect(st.weekSummary.questDays).toBe(6)
+  })
+
+  it('still pays when the cap is already full that day', async () => {
+    const s = await setup()
+    await s.game.updateSettings({ weeklyGoal: 3 }, at(14))
+    await read(s, 'tiny', at(14))
+    await read(s, 'tiny', at(15))
+    await s.repo.addQuestRow({ ...(await s.game.load(at(15))).quests[0]!, id: 'full', game_day: '2026-12-16', coins: 150, quest_id: 'other' })
+    const r = await read(s, 'big', at(16))
+    expect(r.reward.coins).toBe(0)
+    expect(r.weeklyGoalReached).toBe(true)
+  })
+
+  it('02:00 on Monday still counts for the old week', async () => {
+    const s = await setup()
+    await s.game.updateSettings({ weeklyGoal: 3 }, at(14))
+    await read(s, 'tiny', at(18))
+    await read(s, 'tiny', at(19))
+    await read(s, 'tiny', at(21, 2))
+    expect((await s.game.load(at(21, 2))).weeklyClaimed).toBe(true)
+    const monday = await s.game.load(at(21))
+    expect(monday.weeklyClaimed).toBe(false)
+    expect(monday.weekSummary.questDays).toBe(0)
+    expect(monday.unopenedBoxes).toHaveLength(1) // the box waits until opened
+  })
+
+  it('lowering the goal to what is already done pays at once; changing again never pays twice', async () => {
+    const s = await setup()
+    for (const d of [14, 15, 16]) await read(s, 'tiny', at(d))
+    expect(await s.game.updateSettings({ weeklyGoal: 3 }, at(16))).toBe(true)
+    expect(await s.game.updateSettings({ weeklyGoal: 7 }, at(16))).toBe(false)
+    expect(await s.game.updateSettings({ weeklyGoal: 3 }, at(16))).toBe(false)
+    const st = await s.game.load(at(16))
+    expect(st.settings.weeklyGoal).toBe(3)
+    expect(st.unopenedBoxes).toHaveLength(1)
+    expect(st.wallet.filter(t => t.reason === 'weekly_reward')).toHaveLength(1)
+  })
+
+  it('a box gives a decoration not owned yet, or 30 coins when all are owned, and opens once', async () => {
+    const s = await setup()
+    const box = (week: string) => ({ id: `mut_${week}`, player_id: 'mut', week_start: week, opened_at: null, reward: null })
+    await s.repo.commit({ boxes: [box('w1'), box('w2'), box('w3'), box('w4')] })
+    const got = []
+    for (const w of ['w1', 'w2', 'w3']) got.push(await s.game.openBox(`mut_${w}`, 0.999, at(19)))
+    expect(new Set(got.map(g => g.type === 'decoration' && g.decorationId))).toEqual(new Set(['bench', 'lamp', 'flower_tree']))
+    const before = (await s.game.load(at(19))).balance
+    const double = await Promise.allSettled([s.game.openBox('mut_w4', 0, at(19)), s.game.openBox('mut_w4', 0, at(19))])
+    expect(double.map(d => d.status)).toEqual(['fulfilled', 'rejected'])
+    expect(double[0]).toMatchObject({ value: { type: 'coins', coins: 30 } })
+    expect((await s.game.load(at(19))).balance).toBe(before + 30)
+  })
+})
