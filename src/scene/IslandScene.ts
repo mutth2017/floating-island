@@ -127,7 +127,7 @@ export class IslandScene {
     this._burst(this.catGroup.position, 16, 2.6, [0xf472b6, 0xfb7185, 0xfda4af])
   }
 
-  celebrateUpgrade(): void {
+  celebrateUpgrade(_buildingId?: string): void {
     this.islandGroup.rotation.y = 0
     this._pop(this.libraryGroup)
     this._burst(new THREE.Vector3(0, 2.5, 0), 120, 6)

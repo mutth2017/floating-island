@@ -18,7 +18,7 @@ export function renderShop(ctx: AppContext): HTMLElement {
   )
 }
 
-function itemCard(ctx: AppContext, item: ShopItemDef): HTMLElement {
+export function itemCard(ctx: AppContext, item: ShopItemDef): HTMLElement {
   const check = purchaseCheck(ctx.state, item)
   const buy = async (event: Event) => {
     const button = event.currentTarget as HTMLButtonElement

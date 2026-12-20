@@ -11,7 +11,8 @@ const DIFFICULTIES: { id: Difficulty; label: string }[] = [
   { id: 'easy', label: 'ง่าย' },
 ]
 
-export function openSettingsSheet(ctx: AppContext): void {
+/** `difficulty` replaces the library difficulty choice (phase 2 sets a tier for every building). */
+export function openSettingsSheet(ctx: AppContext, difficulty?: (closeSheet: () => void) => HTMLElement): void {
   const sheet = openSheet('ตั้งค่า')
   const { settings } = ctx.state
 
@@ -43,12 +44,12 @@ export function openSettingsSheet(ctx: AppContext): void {
   })
 
   sheet.body.append(h('div', { class: 'form settings' },
-    radios('difficulty', 'การอ่านหนังสือยากแค่ไหนสำหรับคุณ', DIFFICULTIES.map(d => {
+    ...(difficulty ? [difficulty(() => sheet.close())] : [radios('difficulty', 'การอ่านหนังสือยากแค่ไหนสำหรับคุณ', DIFFICULTIES.map(d => {
       const { lv2, lv3 } = ECONOMY.libraryUpgrade[d.id]
       return { ...d, detail: `${lv2.price}/${lv3.price} เหรียญ ${lv2.questDays}/${lv3.questDays} วัน` }
     }), settings.libraryDifficulty,
     value => ctx.act(() => ctx.game.updateSettings({ libraryDifficulty: value }, new Date()))),
-    h('p', { class: 'hint' }, 'ยิ่งยาก ยิ่งอัปเกรดถูกลง ตัวเลขคือราคาและวันที่อ่านของเลเวล 2/3'),
+    h('p', { class: 'hint' }, 'ยิ่งยาก ยิ่งอัปเกรดถูกลง ตัวเลขคือราคาและวันที่อ่านของเลเวล 2/3')]),
 
     radios('goal', 'เป้าสัปดาห์ (วันที่ทำเควสต์)', days.map(n => ({ id: n, label: String(n) })), settings.weeklyGoal,
       value => ctx.act(async () => {

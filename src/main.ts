@@ -9,7 +9,8 @@ const root = document.querySelector<HTMLDivElement>('#app')!
 
 async function boot(): Promise<void> {
   const repo = await createRepo(undefined, features.phase2)
-  await startApp(root, new Game(repo, undefined, features.phase2))
+  const phase2 = features.phase2 ? (await import('./ui/phase2')).phase2Ui : null
+  await startApp(root, new Game(repo, undefined, features.phase2), phase2)
   void persistStorage()
   setupPwa(root)
 }

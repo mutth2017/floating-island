@@ -1,7 +1,9 @@
 // Connects pure engine rules to storage. All rule decisions come from src/engine.
 import { QUEST_DEFS, type QuestDef } from '../data/quests'
-import { LIBRARY_QUIZ } from '../data/quizQuestions'
+import { BUILDINGS, BUILDING_IDS, type BuildingDef } from '../data/buildings'
+import { BUILDING_QUIZZES } from '../data/quizQuestions'
 import { DECORATION_IDS, SHOP_ITEMS, type ShopItemDef } from '../data/shopItems'
+import { quoteBuild, type BuildQuote } from '../engine/build'
 import { canSelectQuest } from '../engine/coins'
 import { isSummaryComplete, validateBook, type BookFailReason } from '../engine/evidence'
 import { validatePageEvidence, type PageCheckFailReason } from '../engine/pageCheck'
@@ -9,6 +11,7 @@ import { assessQuestReward, questCoinsOnDay, totalExp, type QuestReward } from '
 import { getQuizStatus, isQuizPassed, type QuizStatus } from '../engine/quiz'
 import { checkPurchase, type PurchaseCheck } from '../engine/shop'
 import { getGameDay, getGameWeek, toLocalIso } from '../engine/time'
+import { areTiersValid, type Tiers } from '../engine/tiers'
 import type { Difficulty } from '../engine/types'
 import { checkUpgrade, listUpgradeNeeds, type UpgradeInput, type UpgradeNeeds } from '../engine/upgrade'
 import { summarizeWeek, type WeekSummary } from '../engine/weekSummary'
@@ -40,6 +43,8 @@ export type GameErrorCode =
   | 'quiz_unavailable'
   | 'setting_invalid'
   | 'box_missing'
+  | 'cannot_build'
+  | 'tiers_invalid'
 
 export class GameError extends Error {
   constructor(readonly code: GameErrorCode) {
@@ -348,37 +353,76 @@ export class Game {
   }
 
   upgradeLibrary(now: Date): Promise<void> {
+    return this.upgradeBuilding(LIBRARY_ID, now)
+  }
+
+  upgradeBuilding(buildingId: string, now: Date): Promise<void> {
     return this.run(async () => {
       const state = await this.read(now)
-      const input = upgradeInput(state)
+      const input = upgradeInput(state, buildingId)
       if (!input) throw new GameError('cannot_upgrade')
       const check = checkUpgrade(input)
       if (!check.canUpgrade) throw new GameError('cannot_upgrade')
       await this.repo.commit({
-        wallet: [this.tx(newId('tx'), -check.price, 'upgrade', `${LIBRARY_ID}_lv${input.targetLevel}`, now)],
-        buildings: [{ ...state.library, level: input.targetLevel }],
+        wallet: [this.tx(newId('tx'), -check.price, 'upgrade', `${buildingId}_lv${input.targetLevel}`, now)],
+        buildings: [{ ...buildingRow(state, buildingId)!, level: input.targetLevel }],
       })
     })
   }
 
-  /** `answers`: one self-judged result per quiz question. */
-  submitQuiz(bookId: string, answers: boolean[], now: Date): Promise<QuizAttemptRow> {
+  /** Builds a new building: free while free places are left, otherwise for coins. */
+  build(buildingId: string, now: Date): Promise<void> {
     return this.run(async () => {
       const state = await this.read(now)
-      if (state.library.level !== 2 || quizStatus(state) !== 'available' || answers.length !== LIBRARY_QUIZ.length) {
+      const def = buildingDef(buildingId)
+      const quote = buildQuote(state, buildingId)
+      if (!quote?.canBuild) throw new GameError('cannot_build')
+      await this.repo.commit({
+        buildings: [{
+          id: `${this.playerId}_${def.id}`, player_id: this.playerId, buildingId: def.id, level: 1,
+          difficulty: tierOf(state, def.id), questDays: [], built_at: toLocalIso(now), price_paid: quote.price,
+        }],
+        wallet: quote.price > 0
+          ? [this.tx(`tx_${this.playerId}_build_${def.id}`, -quote.price, 'build', def.id, now)]
+          : [],
+      })
+    })
+  }
+
+  setTiers(tiers: Tiers, now: Date): Promise<void> {
+    return this.run(async () => {
+      const state = await this.read(now)
+      if (!state.phase2 || !areTiersValid(tiers, BUILDING_IDS)) throw new GameError('tiers_invalid')
+      await this.repo.commit({
+        buildingTiers: BUILDING_IDS.map(id => ({
+          id: `${this.playerId}_${id}`, player_id: this.playerId, building_id: id, tier: tiers[id]!,
+        })),
+        buildings: state.phase2.buildings.map(b => ({ ...b, difficulty: tiers[b.buildingId]! })),
+        // Phase 1 reads the library tier from settings.
+        settings: [{ ...state.settings, libraryDifficulty: tiers[LIBRARY_ID]! }],
+      })
+    })
+  }
+
+  /** `answers`: one self-judged result per quiz question. `bookId` only matters for buildings with books. */
+  submitQuiz(bookId: string, answers: boolean[], now: Date, buildingId = LIBRARY_ID): Promise<QuizAttemptRow> {
+    return this.run(async () => {
+      const state = await this.read(now)
+      if (buildingRow(state, buildingId)?.level !== 2 || quizStatus(state, buildingId) !== 'available' ||
+          answers.length !== quizQuestions(buildingId).length) {
         throw new GameError('quiz_unavailable')
       }
-      if (!state.books.some(b => b.id === bookId)) throw new GameError('book_missing')
+      if (buildingDef(buildingId).uses === 'books' && !state.books.some(b => b.id === bookId)) throw new GameError('book_missing')
       const score = answers.filter(Boolean).length
       const attempt: QuizAttemptRow = {
-        id: `${this.playerId}_${LIBRARY_ID}_${state.week.weekStart}`,
+        id: `${this.playerId}_${buildingId}_${state.week.weekStart}`,
         player_id: this.playerId,
-        buildingId: LIBRARY_ID,
+        buildingId,
         book_id: bookId,
         week_start: state.week.weekStart,
         score,
         total: answers.length,
-        passed: isQuizPassed(score, answers.length, state.settings.libraryDifficulty),
+        passed: isQuizPassed(score, answers.length, tierOf(state, buildingId)),
         done_at: toLocalIso(now),
       }
       await this.repo.commit({ quizAttempts: [attempt] })
@@ -450,25 +494,53 @@ export function purchaseCheck(state: GameState, item: ShopItemDef): PurchaseChec
   })
 }
 
-export function quizStatus(state: GameState): QuizStatus {
-  return getQuizStatus(state.quizAttempts.filter(a => a.buildingId === LIBRARY_ID), state.week.weekStart)
+export function buildingDef(buildingId: string): BuildingDef {
+  const def = BUILDINGS.find(b => b.id === buildingId)
+  if (!def) throw new GameError('unknown_item')
+  return def
 }
 
-/** Engine input for the library's next upgrade, or null at the top level. */
-function upgradeInput(state: GameState): UpgradeInput | null {
-  const { library, week, wallet } = state
-  if (library.level === 3) return null
+/** The saved building, or undefined when it has not been built. */
+export function buildingRow(state: GameState, buildingId: string): BuildingRow | undefined {
+  return (state.phase2?.buildings ?? [state.library]).find(b => b.buildingId === buildingId)
+}
+
+export function tierOf(state: GameState, buildingId: string): Difficulty {
+  return state.phase2?.buildingTiers.find(t => t.building_id === buildingId)?.tier ?? state.settings.libraryDifficulty
+}
+
+/** What building this costs now, or null while phase 2 is off. */
+export function buildQuote(state: GameState, buildingId: string): BuildQuote | null {
+  if (!state.phase2) return null
+  return quoteBuild({
+    alreadyBuilt: buildingRow(state, buildingId) !== undefined,
+    freeUsed: state.phase2.buildings.filter(b => !b.price_paid).length,
+    walletBalance: state.balance,
+  })
+}
+
+export const quizQuestions = (buildingId: string): readonly string[] => BUILDING_QUIZZES[buildingId] ?? []
+
+export function quizStatus(state: GameState, buildingId = LIBRARY_ID): QuizStatus {
+  return getQuizStatus(state.quizAttempts.filter(a => a.buildingId === buildingId), state.week.weekStart)
+}
+
+/** Engine input for a building's next upgrade, or null at the top level or when it is not built. */
+function upgradeInput(state: GameState, buildingId: string): UpgradeInput | null {
+  const { week, wallet } = state
+  const building = buildingRow(state, buildingId)
+  if (!building || building.level === 3) return null
   const upgrades = wallet.filter(t =>
     t.reason === 'upgrade' && t.game_day >= week.weekStart && t.game_day <= week.weekEnd)
   return {
-    buildingId: LIBRARY_ID,
-    targetLevel: library.level === 1 ? 2 : 3,
-    difficulty: state.settings.libraryDifficulty,
+    buildingId,
+    targetLevel: building.level === 1 ? 2 : 3,
+    difficulty: tierOf(state, buildingId),
     walletBalance: state.balance,
-    questDays: library.questDays.length,
-    quizPassed: quizStatus(state) === 'passed',
+    questDays: building.questDays.length,
+    quizPassed: quizStatus(state, buildingId) === 'passed',
     upgradesThisWeek: upgrades.length,
-    buildingUpgradesThisWeek: upgrades.filter(t => t.ref.startsWith(`${LIBRARY_ID}_lv`)).length,
+    buildingUpgradesThisWeek: upgrades.filter(t => t.ref.startsWith(`${buildingId}_lv`)).length,
   }
 }
 
@@ -481,8 +553,8 @@ export interface UpgradePlan {
   needs: UpgradeNeeds
 }
 
-export function upgradePlan(state: GameState): UpgradePlan | null {
-  const input = upgradeInput(state)
+export function upgradePlan(state: GameState, buildingId = LIBRARY_ID): UpgradePlan | null {
+  const input = upgradeInput(state, buildingId)
   if (!input) return null
   const { price, questDaysRequired, canUpgrade } = checkUpgrade(input)
   return {

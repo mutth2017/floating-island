@@ -19,6 +19,8 @@ const MESSAGES: Record<GameErrorCode, string> = {
   quiz_unavailable: 'สัปดาห์นี้ทำแบบฝึกไปแล้ว สัปดาห์หน้ามาลองใหม่ได้ครับ',
   setting_invalid: 'ค่านี้ใช้ไม่ได้ครับ',
   box_missing: 'กล่องนี้เปิดไปแล้วครับ',
+  cannot_build: 'ยังสร้างหลังนี้ไม่ได้ครับ',
+  tiers_invalid: 'จัดให้ครบ ยาก 2 กลาง 3 ง่าย 3 ก่อนนะครับ',
 }
 
 export function errorText(error: unknown): string {

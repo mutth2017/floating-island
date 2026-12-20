@@ -1,7 +1,20 @@
 import type { Game, GameState } from '../app/game'
 import type { IslandScene } from '../scene/IslandScene'
 
-export type Tab = 'island' | 'quests' | 'shop' | 'week'
+export type Tab = 'island' | 'quests' | 'shop' | 'eggs' | 'week'
+
+export interface TabDef { id: Tab; label: string; icon: string }
+
+export type Screens = Partial<Record<Tab, (ctx: AppContext) => HTMLElement>>
+
+/** Phase 2 UI. Loaded only when its switch is on, so phase 1 runs its own screens unchanged. */
+export interface Phase2Ui {
+  tabs: TabDef[]
+  screens: Screens
+  openSettings(ctx: AppContext): void
+  /** Runs once after the first draw */
+  start(ctx: AppContext): void
+}
 
 export interface AppContext {
   game: Game

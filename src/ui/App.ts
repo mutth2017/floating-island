@@ -1,7 +1,7 @@
 import type { Game } from '../app/game'
 import { IslandScene } from '../scene/IslandScene'
 import { getGreeting } from '../scene/greetings'
-import type { AppContext, Tab } from './context'
+import type { AppContext, Phase2Ui, Screens, Tab, TabDef } from './context'
 import { h, toast } from './dom'
 import { errorText } from './messages'
 import { renderQuests } from './questScreen'
@@ -9,30 +9,33 @@ import { openSettingsSheet } from './settingsSheet'
 import { renderShop } from './shopScreen'
 import { renderWeek } from './weekScreen'
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
+const TABS: TabDef[] = [
   { id: 'island', label: 'เกาะ', icon: '🏝️' },
   { id: 'quests', label: 'เควสต์', icon: '📖' },
   { id: 'shop', label: 'ร้าน', icon: '🛍️' },
   { id: 'week', label: 'สัปดาห์', icon: '🗓️' },
 ]
 
-const SCREENS: Record<Exclude<Tab, 'island'>, (ctx: AppContext) => HTMLElement> = {
+const SCREENS: Screens = {
   quests: renderQuests,
   shop: renderShop,
   week: renderWeek,
 }
 
-export async function startApp(root: HTMLElement, game: Game): Promise<void> {
+export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui | null = null): Promise<void> {
+  const tabs = phase2?.tabs ?? TABS
+  const screens = phase2?.screens ?? SCREENS
+  const openSettings = phase2?.openSettings ?? openSettingsSheet
   const initialState = await game.load(new Date())
 
   const canvas = h('canvas', { id: 'island-canvas', role: 'img', 'aria-label': 'เกาะลอยฟ้าของคุณ' })
   const coins = h('div', { class: 'coins' })
   const settingsButton = h('button', {
-    class: 'icon-btn', type: 'button', 'aria-label': 'ตั้งค่า', onclick: () => openSettingsSheet(ctx),
+    class: 'icon-btn', type: 'button', 'aria-label': 'ตั้งค่า', onclick: () => openSettings(ctx),
   }, '⚙️')
   const bubble = h('div', { class: 'cat-bubble' })
   const screen = h('main', { class: 'screen', hidden: true })
-  const nav = h('nav', { class: 'tabs', 'aria-label': 'เมนูหลัก' }, ...TABS.map(t =>
+  const nav = h('nav', { class: 'tabs', 'aria-label': 'เมนูหลัก', style: phase2 && `grid-template-columns: repeat(${tabs.length}, 1fr)` }, ...tabs.map(t =>
     h('button', { type: 'button', 'data-tab': t.id, onclick: () => ctx.go(t.id) },
       h('span', { class: 'tab-icon', 'aria-hidden': 'true' }, t.icon), t.label)))
   root.append(canvas, h('header', { class: 'top' }, coins, settingsButton), bubble, screen, nav)
@@ -64,7 +67,7 @@ export async function startApp(root: HTMLElement, game: Game): Promise<void> {
     scene?.setDecorations(state.ownedItemIds)
     if (tab !== 'island') {
       const top = screen.scrollTop
-      screen.replaceChildren(SCREENS[tab](ctx))
+      screen.replaceChildren(screens[tab]!(ctx))
       screen.scrollTop = top
     }
   }
@@ -101,4 +104,5 @@ export async function startApp(root: HTMLElement, game: Game): Promise<void> {
     if (!document.hidden) void ctx.refresh()
   })
   draw()
+  phase2?.start(ctx)
 }
