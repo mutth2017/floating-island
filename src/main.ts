@@ -1,5 +1,6 @@
 import './style.css'
 import { Game } from './app/game'
+import { features } from './config/features'
 import { createRepo, persistStorage } from './storage/repo'
 import { startApp } from './ui/App'
 import { setupPwa } from './ui/pwa'
@@ -7,8 +8,8 @@ import { setupPwa } from './ui/pwa'
 const root = document.querySelector<HTMLDivElement>('#app')!
 
 async function boot(): Promise<void> {
-  const repo = await createRepo()
-  await startApp(root, new Game(repo))
+  const repo = await createRepo(undefined, features.phase2)
+  await startApp(root, new Game(repo, undefined, features.phase2))
   void persistStorage()
   setupPwa(root)
 }

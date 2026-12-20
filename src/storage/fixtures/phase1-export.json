@@ -1,0 +1,481 @@
+{
+  "version": 2,
+  "player_id": "mut",
+  "exported_at": "2026-12-20T13:28:42.211Z",
+  "quests": [
+    {
+      "id": "q_20261214_01",
+      "player_id": "mut",
+      "title": "อ่าน 20 หน้า",
+      "area": "library",
+      "size": "mid",
+      "evidence_type": "photo",
+      "evidence_value": "หน้า 1 ถึง 20",
+      "done_at": "2026-12-14T20:15:00+07:00",
+      "game_day": "2026-12-14",
+      "coins": 31,
+      "source": "game",
+      "quest_id": "library_mid",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 1,
+      "end_page": 20
+    },
+    {
+      "id": "q_20261214_02",
+      "player_id": "mut",
+      "title": "อ่าน 2 หน้า",
+      "area": "library",
+      "size": "tiny",
+      "evidence_type": "number",
+      "evidence_value": "หน้า 20 ถึง 21",
+      "done_at": "2026-12-14T20:15:00+07:00",
+      "game_day": "2026-12-14",
+      "coins": 5,
+      "source": "game",
+      "quest_id": "library_tiny",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 20,
+      "end_page": 21
+    },
+    {
+      "id": "q_20261215_01",
+      "player_id": "mut",
+      "title": "อ่าน 30 หน้า และสรุป 3 บรรทัด",
+      "area": "library",
+      "size": "big",
+      "evidence_type": "quiz",
+      "evidence_value": "หน้า 21 ถึง 50",
+      "done_at": "2026-12-15T20:15:00+07:00",
+      "game_day": "2026-12-15",
+      "coins": 63,
+      "source": "game",
+      "quest_id": "library_big",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 21,
+      "end_page": 50,
+      "summary": [
+        "เริ่มจากเล็กๆ",
+        "ทำให้ชัด",
+        "ทำให้ง่าย"
+      ]
+    },
+    {
+      "id": "q_20261216_01",
+      "player_id": "mut",
+      "title": "อ่าน 20 หน้า",
+      "area": "library",
+      "size": "mid",
+      "evidence_type": "photo",
+      "evidence_value": "หน้า 50 ถึง 69",
+      "done_at": "2026-12-16T20:15:00+07:00",
+      "game_day": "2026-12-16",
+      "coins": 31,
+      "source": "game",
+      "quest_id": "library_mid",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 50,
+      "end_page": 69
+    },
+    {
+      "id": "q_20261217_01",
+      "player_id": "mut",
+      "title": "อ่าน 10 หน้า",
+      "area": "library",
+      "size": "small",
+      "evidence_type": "number",
+      "evidence_value": "หน้า 69 ถึง 78",
+      "done_at": "2026-12-17T20:15:00+07:00",
+      "game_day": "2026-12-17",
+      "coins": 10,
+      "source": "game",
+      "quest_id": "library_small",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 69,
+      "end_page": 78
+    },
+    {
+      "id": "q_20261218_01",
+      "player_id": "mut",
+      "title": "อ่าน 20 หน้า",
+      "area": "library",
+      "size": "mid",
+      "evidence_type": "photo",
+      "evidence_value": "หน้า 78 ถึง 97",
+      "done_at": "2026-12-18T20:15:00+07:00",
+      "game_day": "2026-12-18",
+      "coins": 31,
+      "source": "game",
+      "quest_id": "library_mid",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 78,
+      "end_page": 97
+    },
+    {
+      "id": "q_20261218_02",
+      "player_id": "mut",
+      "title": "อ่าน 30 หน้า และสรุป 3 บรรทัด",
+      "area": "library",
+      "size": "big",
+      "evidence_type": "quiz",
+      "evidence_value": "หน้า 97 ถึง 126",
+      "done_at": "2026-12-18T20:15:00+07:00",
+      "game_day": "2026-12-18",
+      "coins": 63,
+      "source": "game",
+      "quest_id": "library_big",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 97,
+      "end_page": 126,
+      "summary": [
+        "เริ่มจากเล็กๆ",
+        "ทำให้ชัด",
+        "ทำให้ง่าย"
+      ]
+    },
+    {
+      "id": "q_20261219_01",
+      "player_id": "mut",
+      "title": "อ่าน 20 หน้า",
+      "area": "library",
+      "size": "mid",
+      "evidence_type": "photo",
+      "evidence_value": "หน้า 126 ถึง 145",
+      "done_at": "2026-12-19T20:15:00+07:00",
+      "game_day": "2026-12-19",
+      "coins": 31,
+      "source": "game",
+      "quest_id": "library_mid",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 126,
+      "end_page": 145
+    },
+    {
+      "id": "q_20261220_01",
+      "player_id": "mut",
+      "title": "อ่าน 2 หน้า",
+      "area": "library",
+      "size": "tiny",
+      "evidence_type": "number",
+      "evidence_value": "หน้า 145 ถึง 146",
+      "done_at": "2026-12-20T20:15:00+07:00",
+      "game_day": "2026-12-20",
+      "coins": 5,
+      "source": "game",
+      "quest_id": "library_tiny",
+      "book_id": "book_1797773322189_rpxlua",
+      "start_page": 145,
+      "end_page": 146
+    }
+  ],
+  "books": [
+    {
+      "id": "book_1797773322189_801i7j",
+      "player_id": "mut",
+      "title": "เด็กดี",
+      "totalPages": 20,
+      "lastReadPage": 5
+    },
+    {
+      "id": "book_1797773322189_rpxlua",
+      "player_id": "mut",
+      "title": "Atomic Habits",
+      "totalPages": 320,
+      "lastReadPage": 146
+    }
+  ],
+  "wallet": [
+    {
+      "id": "tx_1797773322187_5lt7",
+      "player_id": "mut",
+      "amount": 100,
+      "reason": "initial",
+      "ref": "game_start",
+      "done_at": "2026-12-14T20:15:00+07:00",
+      "game_day": "2026-12-14"
+    },
+    {
+      "id": "tx_1797773322208_72xt2t",
+      "player_id": "mut",
+      "amount": -10,
+      "reason": "shop_purchase",
+      "ref": "cat_treat",
+      "done_at": "2026-12-19T20:15:00+07:00",
+      "game_day": "2026-12-19"
+    },
+    {
+      "id": "tx_1797773322208_lj16iw",
+      "player_id": "mut",
+      "amount": -40,
+      "reason": "shop_purchase",
+      "ref": "bench",
+      "done_at": "2026-12-18T20:15:00+07:00",
+      "game_day": "2026-12-18"
+    },
+    {
+      "id": "tx_1797773322209_1r45zl",
+      "player_id": "mut",
+      "amount": -150,
+      "reason": "upgrade",
+      "ref": "library_lv2",
+      "done_at": "2026-12-19T20:15:00+07:00",
+      "game_day": "2026-12-19"
+    },
+    {
+      "id": "tx_mut_weekly_2026-12-14",
+      "player_id": "mut",
+      "amount": 100,
+      "reason": "weekly_reward",
+      "ref": "2026-12-14",
+      "done_at": "2026-12-18T20:15:00+07:00",
+      "game_day": "2026-12-18"
+    },
+    {
+      "id": "tx_q_20261214_01",
+      "player_id": "mut",
+      "amount": 31,
+      "reason": "quest",
+      "ref": "q_20261214_01",
+      "done_at": "2026-12-14T20:15:00+07:00",
+      "game_day": "2026-12-14"
+    },
+    {
+      "id": "tx_q_20261214_02",
+      "player_id": "mut",
+      "amount": 5,
+      "reason": "quest",
+      "ref": "q_20261214_02",
+      "done_at": "2026-12-14T20:15:00+07:00",
+      "game_day": "2026-12-14"
+    },
+    {
+      "id": "tx_q_20261215_01",
+      "player_id": "mut",
+      "amount": 63,
+      "reason": "quest",
+      "ref": "q_20261215_01",
+      "done_at": "2026-12-15T20:15:00+07:00",
+      "game_day": "2026-12-15"
+    },
+    {
+      "id": "tx_q_20261216_01",
+      "player_id": "mut",
+      "amount": 31,
+      "reason": "quest",
+      "ref": "q_20261216_01",
+      "done_at": "2026-12-16T20:15:00+07:00",
+      "game_day": "2026-12-16"
+    },
+    {
+      "id": "tx_q_20261217_01",
+      "player_id": "mut",
+      "amount": 10,
+      "reason": "quest",
+      "ref": "q_20261217_01",
+      "done_at": "2026-12-17T20:15:00+07:00",
+      "game_day": "2026-12-17"
+    },
+    {
+      "id": "tx_q_20261218_01",
+      "player_id": "mut",
+      "amount": 31,
+      "reason": "quest",
+      "ref": "q_20261218_01",
+      "done_at": "2026-12-18T20:15:00+07:00",
+      "game_day": "2026-12-18"
+    },
+    {
+      "id": "tx_q_20261218_02",
+      "player_id": "mut",
+      "amount": 63,
+      "reason": "quest",
+      "ref": "q_20261218_02",
+      "done_at": "2026-12-18T20:15:00+07:00",
+      "game_day": "2026-12-18"
+    },
+    {
+      "id": "tx_q_20261219_01",
+      "player_id": "mut",
+      "amount": 31,
+      "reason": "quest",
+      "ref": "q_20261219_01",
+      "done_at": "2026-12-19T20:15:00+07:00",
+      "game_day": "2026-12-19"
+    },
+    {
+      "id": "tx_q_20261220_01",
+      "player_id": "mut",
+      "amount": 5,
+      "reason": "quest",
+      "ref": "q_20261220_01",
+      "done_at": "2026-12-20T20:15:00+07:00",
+      "game_day": "2026-12-20"
+    }
+  ],
+  "buildings": [
+    {
+      "id": "mut_library",
+      "player_id": "mut",
+      "buildingId": "library",
+      "level": 2,
+      "difficulty": "hard",
+      "questDays": [
+        "2026-12-14",
+        "2026-12-15",
+        "2026-12-16",
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-19",
+        "2026-12-20"
+      ]
+    }
+  ],
+  "inventory": [
+    {
+      "id": "mut_bench",
+      "player_id": "mut",
+      "itemId": "bench",
+      "quantity": 1
+    },
+    {
+      "id": "mut_lamp",
+      "player_id": "mut",
+      "itemId": "lamp",
+      "quantity": 1
+    }
+  ],
+  "settings": {
+    "id": "mut",
+    "player_id": "mut",
+    "weeklyGoal": 5,
+    "libraryDifficulty": "hard",
+    "weeklyGoalClaimedWeek": "2026-12-14"
+  },
+  "photos": [
+    {
+      "id": "q_20261214_01",
+      "player_id": "mut",
+      "data_url": "data:image/jpeg;base64,AA=="
+    },
+    {
+      "id": "q_20261216_01",
+      "player_id": "mut",
+      "data_url": "data:image/jpeg;base64,AA=="
+    },
+    {
+      "id": "q_20261218_01",
+      "player_id": "mut",
+      "data_url": "data:image/jpeg;base64,AA=="
+    },
+    {
+      "id": "q_20261219_01",
+      "player_id": "mut",
+      "data_url": "data:image/jpeg;base64,AA=="
+    }
+  ],
+  "dailyPicks": [
+    {
+      "id": "mut_2026-12-14",
+      "player_id": "mut",
+      "game_day": "2026-12-14",
+      "picks": [
+        {
+          "id": "pick_1797773322190_t52zii",
+          "questId": "library_mid",
+          "doneQuestRowId": "q_20261214_01"
+        },
+        {
+          "id": "pick_1797773322192_4vgi8m",
+          "questId": "library_tiny",
+          "doneQuestRowId": "q_20261214_02"
+        }
+      ]
+    },
+    {
+      "id": "mut_2026-12-15",
+      "player_id": "mut",
+      "game_day": "2026-12-15",
+      "picks": [
+        {
+          "id": "pick_1797773322194_fz2eb9",
+          "questId": "library_big",
+          "doneQuestRowId": "q_20261215_01"
+        }
+      ]
+    },
+    {
+      "id": "mut_2026-12-16",
+      "player_id": "mut",
+      "game_day": "2026-12-16",
+      "picks": [
+        {
+          "id": "pick_1797773322196_nb9x6o",
+          "questId": "library_mid",
+          "doneQuestRowId": "q_20261216_01"
+        }
+      ]
+    },
+    {
+      "id": "mut_2026-12-17",
+      "player_id": "mut",
+      "game_day": "2026-12-17",
+      "picks": [
+        {
+          "id": "pick_1797773322197_shg5cn",
+          "questId": "library_small",
+          "doneQuestRowId": "q_20261217_01"
+        }
+      ]
+    },
+    {
+      "id": "mut_2026-12-18",
+      "player_id": "mut",
+      "game_day": "2026-12-18",
+      "picks": [
+        {
+          "id": "pick_1797773322199_xx7xez",
+          "questId": "library_mid",
+          "doneQuestRowId": "q_20261218_01"
+        },
+        {
+          "id": "pick_1797773322201_u06qbr",
+          "questId": "library_big",
+          "doneQuestRowId": "q_20261218_02"
+        }
+      ]
+    },
+    {
+      "id": "mut_2026-12-19",
+      "player_id": "mut",
+      "game_day": "2026-12-19",
+      "picks": [
+        {
+          "id": "pick_1797773322205_4xkydr",
+          "questId": "library_mid",
+          "doneQuestRowId": "q_20261219_01"
+        }
+      ]
+    },
+    {
+      "id": "mut_2026-12-20",
+      "player_id": "mut",
+      "game_day": "2026-12-20",
+      "picks": [
+        {
+          "id": "pick_1797773322206_jhn1ay",
+          "questId": "library_tiny",
+          "doneQuestRowId": "q_20261220_01"
+        }
+      ]
+    }
+  ],
+  "quizAttempts": [],
+  "boxes": [
+    {
+      "id": "mut_2026-12-14",
+      "player_id": "mut",
+      "week_start": "2026-12-14",
+      "opened_at": "2026-12-20T20:15:00+07:00",
+      "reward": "lamp"
+    }
+  ]
+}

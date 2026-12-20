@@ -18,7 +18,8 @@ import type {
   BookRow, BoxRow, BuildingRow, DailyPick, DailyPicksRow, InventoryRow, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
 } from '../storage/db'
 import { exportAll, importAll } from '../storage/exportImport'
-import type { StorageRepo, Writes } from '../storage/repo'
+import type { Phase2Rows, StorageRepo, Writes } from '../storage/repo'
+import { setUpPhase2 } from './phase2Setup'
 import { ECONOMY } from '../config/economy'
 
 /** Phase 1: the orange cat always walks on the island. */
@@ -63,6 +64,12 @@ export interface GameState {
   weekSummary: WeekSummary
   weeklyClaimed: boolean
   unopenedBoxes: BoxRow[]
+  /** Null while the phase 2 switch is off */
+  phase2: Phase2State | null
+}
+
+export interface Phase2State extends Phase2Rows {
+  buildings: BuildingRow[]
 }
 
 export interface SubmitInput {
@@ -90,6 +97,7 @@ export class Game {
   constructor(
     private readonly repo: StorageRepo,
     private readonly playerId = DEFAULT_PLAYER,
+    private readonly phase2 = false,
   ) {}
 
   /** Runs actions one at a time, so a double tap can never spend or earn twice. */
@@ -119,6 +127,7 @@ export class Game {
       repo.getBoxes(playerId),
     ])
     if (!library || !settings) throw new Error('Player data is incomplete')
+    const phase2 = this.phase2 ? await this.readPhase2(settings, now) : null
     const week = getGameWeek(now)
     return {
       gameDay,
@@ -137,6 +146,19 @@ export class Game {
       weekSummary: summarizeWeek(week.weekStart, gameDay, quests, wallet),
       weeklyClaimed: boxes.some(b => b.week_start === week.weekStart),
       unopenedBoxes: boxes.filter(b => b.opened_at === null),
+      phase2,
+    }
+  }
+
+  /** Phase 1 data gets its phase 2 rows on first use, also after importing a phase 1 file. */
+  private async readPhase2(settings: SettingsRow, now: Date): Promise<Phase2State> {
+    const { repo, playerId } = this
+    const rows = await repo.getPhase2(playerId)
+    const writes = setUpPhase2(playerId, rows, settings, now)
+    if (writes) await repo.commit(writes)
+    return {
+      ...(writes ? await repo.getPhase2(playerId) : rows),
+      buildings: await repo.getBuildings(playerId),
     }
   }
 

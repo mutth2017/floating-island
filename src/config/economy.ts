@@ -22,3 +22,10 @@ export const ECONOMY = {
     easy:   { lv2: { price: 250, questDays: 10 }, lv3: { price: 600, questDays: 25, quizPassRate: 0.80 } },
   } as const,
 } as const
+
+// Phase 2. LOCKED = decided by Mut. PROPOSED = suggestion, may be tuned. Source: SPEC-เฟส2.md
+export const ECONOMY_PHASE2 = {
+  freeBuildings: 3,          // LOCKED: the library counts as one of them
+  buildPrice: 250,           // LOCKED
+  tierQuota: { hard: 2, medium: 3, easy: 3 } as const, // LOCKED
+} as const

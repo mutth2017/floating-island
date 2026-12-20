@@ -1,4 +1,4 @@
-import { openFloatingIslandDB } from './db'
+import { openFloatingIslandDB, PHASE2_STORES } from './db'
 import type {
   FloatingIslandIDB,
   QuestRow,
@@ -12,6 +12,13 @@ import type {
   QuizAttemptRow,
   BoxRow,
   FloatingIslandDB,
+  BuildingTierRow,
+  EggRow,
+  AnimalRow,
+  CompanionRow,
+  EggProgressRow,
+  DrugCardRow,
+  LanguageTrackRow,
 } from './db'
 import { ECONOMY } from '../config/economy'
 import { BUILDINGS } from '../data/buildings'
@@ -19,8 +26,18 @@ import { getGameDay, toLocalIso } from '../engine/time'
 
 const STORE_NAMES = [
   'quests', 'books', 'wallet', 'buildings', 'inventory', 'settings',
-  'photos', 'dailyPicks', 'quizAttempts', 'boxes',
+  'photos', 'dailyPicks', 'quizAttempts', 'boxes', ...PHASE2_STORES,
 ] as const
+
+export interface Phase2Rows {
+  buildingTiers: BuildingTierRow[]
+  eggs: EggRow[]
+  animals: AnimalRow[]
+  companion: CompanionRow[]
+  eggProgress: EggProgressRow[]
+  drugCards: DrugCardRow[]
+  languageTrack: LanguageTrackRow[]
+}
 
 export type Writes = { [K in (typeof STORE_NAMES)[number]]?: FloatingIslandDB[K]['value'][] }
 
@@ -99,7 +116,7 @@ export class StorageRepo {
         libraryDifficulty: 'hard',
         weeklyGoalClaimedWeek: '',
       }],
-      buildings: BUILDINGS.map(building => ({
+      buildings: BUILDINGS.filter(b => b.starter).map(building => ({
         id: `${playerId}_${building.id}`,
         player_id: playerId,
         buildingId: building.id,
@@ -226,9 +243,10 @@ export class StorageRepo {
   }
 
   private async replaceIn(db: FloatingIslandIDB, playerId: string, writes: Writes): Promise<void> {
-    const tx = db.transaction(STORE_NAMES, 'readwrite')
+    const names = STORE_NAMES.filter(name => db.objectStoreNames.contains(name))
+    const tx = db.transaction(names, 'readwrite')
     const work: Promise<unknown>[] = [tx.done]
-    for (const name of STORE_NAMES) {
+    for (const name of names) {
       const store = tx.objectStore(name) as unknown as {
         put(row: unknown): Promise<unknown>
         delete(key: string): Promise<void>
@@ -265,14 +283,27 @@ export class StorageRepo {
     return this.use(db => db.getAllFromIndex('boxes', 'by-player', playerId))
   }
 
+  // --- Phase 2 ---
+
+  /** True when the database has the phase 2 stores, whether or not the switch is on now. */
+  hasPhase2Stores(): boolean {
+    return this.db.objectStoreNames.contains('eggs')
+  }
+
+  async getPhase2(playerId: string): Promise<Phase2Rows> {
+    const lists = await Promise.all(PHASE2_STORES.map(name =>
+      this.use(db => db.getAllFromIndex(name, 'by-player', playerId))))
+    return Object.fromEntries(PHASE2_STORES.map((name, i) => [name, lists[i]])) as unknown as Phase2Rows
+  }
+
   /** Drops the connection. The next call opens a new one. */
   close(): void {
     this.db.close()
   }
 }
 
-export async function createRepo(dbName?: string): Promise<StorageRepo> {
-  const open = () => openFloatingIslandDB(dbName)
+export async function createRepo(dbName?: string, phase2 = false): Promise<StorageRepo> {
+  const open = () => openFloatingIslandDB(dbName, phase2)
   return new StorageRepo(await open(), open)
 }
 

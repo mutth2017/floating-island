@@ -8,3 +8,6 @@ dist/
 .DS_Store
 
 .claude/settings.local.json
+
+# Real player data, never in a public repo
+reference/phase1-export.json
