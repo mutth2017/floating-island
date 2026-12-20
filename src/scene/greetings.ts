@@ -1,4 +1,5 @@
 export function getGreeting(now: Date, questsToday: number): string {
+  if (questsToday > 1) return `วันนี้ทำไป ${questsToday} เควสต์แล้ว สุดยอดเลย`
   if (questsToday > 0) return 'วันนี้อ่านไปแล้วนะ ดีมาก'
 
   const hour = now.getHours()

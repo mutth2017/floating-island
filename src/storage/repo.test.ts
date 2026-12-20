@@ -251,3 +251,45 @@ describe('export / import', () => {
     expect(await repo.getBalance('mut')).toBe(100)                  // just the initial coins
   })
 })
+
+describe('import safety', () => {
+  it('a broken file leaves current data untouched', async () => {
+    const repo = await freshRepo()
+    await repo.initPlayer('mut')
+    await repo.addQuestRow(makeQuest({ id: 'keep' }))
+    const good = JSON.parse(await exportAll(repo, 'mut'))
+    for (const bad of [
+      'not json', '[]',
+      JSON.stringify({ ...good, books: undefined }),
+      JSON.stringify({ ...good, settings: undefined }),
+      JSON.stringify({ ...good, wallet: [] }),
+      JSON.stringify({ ...good, player_id: 'someone' }),
+      JSON.stringify({ ...good, quests: [{ id: 'x', player_id: 'mut' }] }),
+    ]) {
+      await expect(importAll(repo, bad, 'mut')).rejects.toThrow()
+    }
+    expect(await repo.getBalance('mut')).toBe(100)
+    expect(await repo.getQuestsForPlayer('mut')).toHaveLength(1)
+  })
+
+  it('still reads version 1 files, and round-trips the version 2 stores', async () => {
+    const repo = await freshRepo()
+    await repo.initPlayer('mut')
+    await repo.commit({
+      photos: [{ id: 'q1', player_id: 'mut', data_url: 'data:image/jpeg;base64,AA==' }],
+      dailyPicks: [{ id: 'mut_2026-12-19', player_id: 'mut', game_day: '2026-12-19', picks: [] }],
+      boxes: [{ id: 'mut_2026-12-14', player_id: 'mut', week_start: '2026-12-14', opened_at: null, reward: null }],
+    })
+    const json = await exportAll(repo, 'mut')
+    const repo2 = await freshRepo()
+    await importAll(repo2, json, 'mut')
+    expect(await repo2.getPhotos('mut')).toHaveLength(1)
+    expect(await repo2.getBoxes('mut')).toHaveLength(1)
+    expect(await repo2.getDailyPicks('mut', '2026-12-19')).toBeDefined()
+
+    const { photos: _p, dailyPicks: _d, quizAttempts: _q, boxes: _b, ...v1 } = JSON.parse(json)
+    await importAll(repo2, JSON.stringify({ ...v1, version: 1 }), 'mut')
+    expect(await repo2.getBalance('mut')).toBe(100)
+    expect(await repo2.getPhotos('mut')).toHaveLength(0)
+  })
+})

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getGameDay, getGameWeek } from './time'
+import { getGameDay, getGameWeek, daysBetween, toLocalIso } from './time'
 
 // new Date(year, monthIndex, day, hour, minute, second) — local time
 
@@ -54,5 +54,18 @@ describe('getGameWeek', () => {
     const { weekStart, weekEnd } = getGameWeek(new Date(2026, 11, 16, 10, 0, 0)) // Wed Dec 16
     expect(weekStart).toBe('2026-12-14')
     expect(weekEnd).toBe('2026-12-20')
+  })
+})
+
+describe('daysBetween / toLocalIso', () => {
+  it('counts calendar days across a year boundary', () => {
+    expect(daysBetween('2026-12-30', '2027-01-02')).toBe(3)
+    expect(daysBetween('2026-12-19', '2026-12-19')).toBe(0)
+  })
+  it('keeps local wall time and round-trips to the same instant', () => {
+    const now = new Date(2026, 11, 19, 20, 10, 0)
+    const iso = toLocalIso(now)
+    expect(iso).toMatch(/^2026-12-19T20:10:00[+-]\d\d:\d\d$/)
+    expect(new Date(iso).getTime()).toBe(now.getTime())
   })
 })

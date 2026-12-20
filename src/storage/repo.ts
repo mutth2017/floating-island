@@ -7,9 +7,22 @@ import type {
   BuildingRow,
   InventoryRow,
   SettingsRow,
+  PhotoRow,
+  DailyPicksRow,
+  QuizAttemptRow,
+  BoxRow,
+  FloatingIslandDB,
 } from './db'
 import { ECONOMY } from '../config/economy'
 import { BUILDINGS } from '../data/buildings'
+import { getGameDay, toLocalIso } from '../engine/time'
+
+const STORE_NAMES = [
+  'quests', 'books', 'wallet', 'buildings', 'inventory', 'settings',
+  'photos', 'dailyPicks', 'quizAttempts', 'boxes',
+] as const
+
+export type Writes = { [K in (typeof STORE_NAMES)[number]]?: FloatingIslandDB[K]['value'][] }
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
@@ -26,11 +39,11 @@ export class StorageRepo {
   }
 
   /** First-time setup: 100 coins, default settings, library at level 1. No-op if already done. */
-  async initPlayer(playerId: string): Promise<void> {
+  async initPlayer(playerId: string, date = new Date()): Promise<void> {
     if (await this.isPlayerInitialized(playerId)) return
 
-    const now = new Date().toISOString()
-    const gameDay = now.slice(0, 10)
+    const now = toLocalIso(date)
+    const gameDay = getGameDay(date)
 
     const idbTx = this.db.transaction(['wallet', 'settings', 'buildings'], 'readwrite')
 
@@ -155,14 +168,62 @@ export class StorageRepo {
   // --- Clear (used before import) ---
 
   async clearPlayerData(playerId: string): Promise<void> {
-    await Promise.all([
-      this.db.getAllKeysFromIndex('quests',    'by-player', playerId).then(ks => Promise.all(ks.map(k => this.db.delete('quests',    k)))),
-      this.db.getAllKeysFromIndex('books',     'by-player', playerId).then(ks => Promise.all(ks.map(k => this.db.delete('books',     k)))),
-      this.db.getAllKeysFromIndex('wallet',    'by-player', playerId).then(ks => Promise.all(ks.map(k => this.db.delete('wallet',    k)))),
-      this.db.getAllKeysFromIndex('buildings', 'by-player', playerId).then(ks => Promise.all(ks.map(k => this.db.delete('buildings', k)))),
-      this.db.getAllKeysFromIndex('inventory', 'by-player', playerId).then(ks => Promise.all(ks.map(k => this.db.delete('inventory', k)))),
-      this.db.delete('settings', playerId),
-    ])
+    await this.replacePlayerData(playerId, {})
+  }
+
+  // --- Multi-store writes ---
+
+  /** Writes rows to several stores in one transaction: all of them are saved, or none. */
+  async commit(writes: Writes): Promise<void> {
+    const names = STORE_NAMES.filter(name => writes[name]?.length)
+    if (names.length === 0) return
+    const tx = this.db.transaction(names, 'readwrite')
+    const puts = names.flatMap(name => {
+      const store = tx.objectStore(name) as unknown as { put(row: unknown): Promise<unknown> }
+      return writes[name]!.map(row => store.put(row))
+    })
+    await Promise.all([...puts, tx.done])
+  }
+
+  /** Swaps all of a player's data in one transaction, so a failed import keeps the old data. */
+  async replacePlayerData(playerId: string, writes: Writes): Promise<void> {
+    const tx = this.db.transaction(STORE_NAMES, 'readwrite')
+    const work: Promise<unknown>[] = [tx.done]
+    for (const name of STORE_NAMES) {
+      const store = tx.objectStore(name) as unknown as {
+        put(row: unknown): Promise<unknown>
+        delete(key: string): Promise<void>
+        index(name: 'by-player'): { getAllKeys(key: string): Promise<string[]> }
+      }
+      work.push((async () => {
+        const keys = name === 'settings' ? [playerId] : await store.index('by-player').getAllKeys(playerId)
+        await Promise.all(keys.map(key => store.delete(key)))
+        await Promise.all((writes[name] ?? []).map(row => store.put(row)))
+      })())
+    }
+    await Promise.all(work)
+  }
+
+  // --- Photos, daily picks, quiz attempts, boxes ---
+
+  async getPhotos(playerId: string): Promise<PhotoRow[]> {
+    return this.db.getAllFromIndex('photos', 'by-player', playerId)
+  }
+
+  async getDailyPicks(playerId: string, gameDay: string): Promise<DailyPicksRow | undefined> {
+    return this.db.get('dailyPicks', `${playerId}_${gameDay}`)
+  }
+
+  async getAllDailyPicks(playerId: string): Promise<DailyPicksRow[]> {
+    return this.db.getAllFromIndex('dailyPicks', 'by-player', playerId)
+  }
+
+  async getQuizAttempts(playerId: string): Promise<QuizAttemptRow[]> {
+    return this.db.getAllFromIndex('quizAttempts', 'by-player', playerId)
+  }
+
+  async getBoxes(playerId: string): Promise<BoxRow[]> {
+    return this.db.getAllFromIndex('boxes', 'by-player', playerId)
   }
 
   close(): void {

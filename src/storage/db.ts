@@ -1,7 +1,7 @@
 import { openDB, DBSchema, type IDBPDatabase } from 'idb'
 import type { QuestSize, EvidenceType, Difficulty, BuildingLevel } from '../engine/types'
 
-export const DB_VERSION = 1
+export const DB_VERSION = 2
 export const DEFAULT_PLAYER = 'mut'
 
 // --- Row types (SPEC field names are kept exactly for Cypher OS compatibility) ---
@@ -18,6 +18,53 @@ export interface QuestRow {
   game_day: string        // "YYYY-MM-DD" derived at save time (not in SPEC, added for queries)
   coins: number
   source: 'game'
+  // Extra columns (not in SPEC, optional so older rows and exports stay valid)
+  quest_id?: string       // QuestDef id, used for same-quest halving
+  book_id?: string
+  start_page?: number
+  end_page?: number
+  summary?: string[]
+}
+
+export interface PhotoRow {
+  id: string              // quest row id
+  player_id: string
+  data_url: string        // JPEG <= 200 KB before base64
+}
+
+export interface DailyPick {
+  id: string
+  questId: string
+  /** Quest row id once submitted */
+  doneQuestRowId: string | null
+}
+
+export interface DailyPicksRow {
+  id: string              // `${player_id}_${game_day}`
+  player_id: string
+  game_day: string
+  picks: DailyPick[]
+}
+
+export interface QuizAttemptRow {
+  id: string
+  player_id: string
+  buildingId: string
+  book_id: string
+  week_start: string
+  score: number
+  total: number
+  passed: boolean
+  done_at: string
+}
+
+export interface BoxRow {
+  id: string              // `${player_id}_${week_start}` — one per week by construction
+  player_id: string
+  week_start: string
+  opened_at: string | null
+  /** Set when opened: a decoration id, or 'coins' */
+  reward: string | null
 }
 
 export interface BookRow {
@@ -32,7 +79,7 @@ export interface WalletTxRow {
   id: string
   player_id: string
   amount: number          // positive = earn, negative = spend
-  reason: 'initial' | 'quest' | 'weekly_reward' | 'shop_purchase' | 'upgrade'
+  reason: 'initial' | 'quest' | 'weekly_reward' | 'box_reward' | 'shop_purchase' | 'upgrade'
   ref: string             // questId / 'library_lv2' / itemId / 'game_start'
   done_at: string
   game_day: string
@@ -94,6 +141,26 @@ export interface FloatingIslandDB extends DBSchema {
     key: string
     value: SettingsRow
   }
+  photos: {
+    key: string
+    value: PhotoRow
+    indexes: { 'by-player': string }
+  }
+  dailyPicks: {
+    key: string
+    value: DailyPicksRow
+    indexes: { 'by-player': string }
+  }
+  quizAttempts: {
+    key: string
+    value: QuizAttemptRow
+    indexes: { 'by-player': string }
+  }
+  boxes: {
+    key: string
+    value: BoxRow
+    indexes: { 'by-player': string }
+  }
 }
 
 export type FloatingIslandIDB = IDBPDatabase<FloatingIslandDB>
@@ -121,8 +188,11 @@ export function openFloatingIslandDB(dbName = 'floating-island'): Promise<Floati
 
         db.createObjectStore('settings', { keyPath: 'id' })
       }
-      // Future migrations:
-      // if (oldVersion < 2) { db.createObjectStore('newStore', ...) }
+      if (oldVersion < 2) {
+        for (const name of ['photos', 'dailyPicks', 'quizAttempts', 'boxes'] as const) {
+          db.createObjectStore(name, { keyPath: 'id' }).createIndex('by-player', 'player_id')
+        }
+      }
     },
   })
 }

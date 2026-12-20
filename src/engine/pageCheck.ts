@@ -17,7 +17,7 @@ export interface PageCheckInput {
   questSize: QuestSize
 }
 
-export type PageCheckFailReason = 'page_backward' | 'insufficient_pages' | 'exceeds_book'
+export type PageCheckFailReason = 'invalid_number' | 'page_backward' | 'insufficient_pages' | 'exceeds_book'
 
 export interface PageCheckResult {
   valid: boolean
@@ -30,6 +30,10 @@ export interface PageCheckResult {
  * startPage must be ≥ lastReadPage (kinder: allows re-reading same page — see DECISIONS.md).
  */
 export function validatePageEvidence(input: PageCheckInput): PageCheckResult {
+  if (![input.startPage, input.endPage].every(p => Number.isInteger(p) && p >= 1)) {
+    return { valid: false, reason: 'invalid_number' }
+  }
+
   if (input.startPage < input.lastReadPage) {
     return { valid: false, reason: 'page_backward' }
   }

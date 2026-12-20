@@ -56,3 +56,10 @@ describe('validatePageEvidence', () => {
     expect(validatePageEvidence({ startPage: 1, endPage: 30, lastReadPage: 0, bookTotalPages: 300, questSize: 'big' }).valid).toBe(true)
   })
 })
+
+describe('validatePageEvidence — not a page number', () => {
+  it.each([[NaN, 20], [1, NaN], [0, 20], [1.5, 30], [-3, 30]])('rejects %s to %s', (startPage, endPage) => {
+    const r = validatePageEvidence({ startPage, endPage, lastReadPage: 0, bookTotalPages: 300, questSize: 'tiny' })
+    expect(r).toEqual({ valid: false, reason: 'invalid_number' })
+  })
+})

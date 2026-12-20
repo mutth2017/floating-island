@@ -25,7 +25,7 @@ function buildLevel1(): THREE.Group {
   // Main body
   g.add(makeBox(2.2, 1.6, 1.8, 0xd4a97a, 0, 0.8, 0))
   // Roof
-  g.add(makeRoof(1.6, 1.0, 0x7a3b1e, 0, 1.9, 0))
+  g.add(makeRoof(1.85, 1.0, 0xa8502a, 0, 2.1, 0))
   // Door
   g.add(makeBox(0.4, 0.7, 0.05, 0x5c3317, 0, 0.35, 0.93))
   // Windows
@@ -41,7 +41,7 @@ function buildLevel2(): THREE.Group {
   // 2nd floor
   g.add(makeBox(2.2, 1.0, 1.8, 0xc89860, 0, 2.1, 0))
   // Roof (wider)
-  g.add(makeRoof(1.8, 1.0, 0x7a3b1e, 0, 2.8, 0))
+  g.add(makeRoof(1.85, 1.0, 0xa8502a, 0, 3.1, 0))
   // Door
   g.add(makeBox(0.45, 0.8, 0.05, 0x5c3317, 0, 0.4, 1.12))
   // Steps
@@ -64,14 +64,14 @@ function buildLevel3(): THREE.Group {
   // 2nd floor
   g.add(makeBox(2.6, 1.2, 2.0, 0xc89860, 0, 2.4, 0))
   // Roof main
-  g.add(makeRoof(2.0, 1.2, 0x7a3b1e, 0, 3.2, 0))
+  g.add(makeRoof(2.15, 1.2, 0xa8502a, 0, 3.6, 0))
   // Tower — left side
   const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 2.8, 7), mat(0xc89860))
   tower.position.set(-1.6, 1.4, 0.4)
   g.add(tower)
   // Tower roof
-  const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.8, 7), mat(0x7a3b1e))
-  towerRoof.position.set(-1.6, 2.9, 0.4)
+  const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.8, 7), mat(0xa8502a))
+  towerRoof.position.set(-1.6, 3.2, 0.4)
   g.add(towerRoof)
   // Pillars at entrance
   const pillarGeo = new THREE.CylinderGeometry(0.12, 0.14, 1.6, 6)

@@ -32,6 +32,7 @@ export function createIsland(): THREE.Group {
     new THREE.ConeGeometry(3.0, 2.0, 7),
     flat(0x504030),
   )
+  tip.rotation.x = Math.PI // point down
   tip.position.y = -3.7
 
   group.add(grass, dirt, rock, tip)

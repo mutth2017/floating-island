@@ -1,0 +1,101 @@
+import type { Game } from '../app/game'
+import { IslandScene } from '../scene/IslandScene'
+import { getGreeting } from '../scene/greetings'
+import type { AppContext, Tab } from './context'
+import { h, toast } from './dom'
+import { errorText } from './messages'
+import { renderQuests } from './questScreen'
+
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'island', label: 'เกาะ', icon: '🏝️' },
+  { id: 'quests', label: 'เควสต์', icon: '📖' },
+  { id: 'shop', label: 'ร้าน', icon: '🛍️' },
+  { id: 'week', label: 'สัปดาห์', icon: '🗓️' },
+]
+
+const soon = () => h('div', { class: 'screen-inner' }, h('p', { class: 'empty' }, 'กำลังสร้าง'))
+
+const SCREENS: Record<Exclude<Tab, 'island'>, (ctx: AppContext) => HTMLElement> = {
+  quests: renderQuests,
+  shop: soon,
+  week: soon,
+}
+
+export async function startApp(root: HTMLElement, game: Game): Promise<void> {
+  const initialState = await game.load(new Date())
+
+  const canvas = h('canvas', { id: 'island-canvas', role: 'img', 'aria-label': 'เกาะลอยฟ้าของคุณ' })
+  const coins = h('div', { class: 'coins' })
+  const settingsButton = h('button', {
+    class: 'icon-btn', type: 'button', 'aria-label': 'ตั้งค่า', onclick: () => toast('กำลังสร้าง'),
+  }, '⚙️')
+  const bubble = h('div', { class: 'cat-bubble' })
+  const screen = h('main', { class: 'screen', hidden: true })
+  const nav = h('nav', { class: 'tabs', 'aria-label': 'เมนูหลัก' }, ...TABS.map(t =>
+    h('button', { type: 'button', 'data-tab': t.id, onclick: () => ctx.go(t.id) },
+      h('span', { class: 'tab-icon', 'aria-hidden': 'true' }, t.icon), t.label)))
+  root.append(canvas, h('header', { class: 'top' }, coins, settingsButton), bubble, screen, nav)
+
+  let scene: IslandScene | null = null
+  try {
+    scene = new IslandScene(canvas)
+  } catch (e) {
+    // The quest loop must keep working even if WebGL is unavailable.
+    console.error(e)
+    toast('แสดงเกาะ 3D ไม่ได้ในเครื่องนี้ แต่เควสต์ยังใช้ได้ปกติครับ')
+  }
+
+  let tab: Tab = 'island'
+
+  const draw = () => {
+    const { state } = ctx
+    coins.textContent = `🪙 ${state.balance.toLocaleString('th-TH')}`
+    bubble.textContent = getGreeting(new Date(), state.quests.filter(q => q.game_day === state.gameDay).length)
+    bubble.hidden = tab !== 'island'
+    screen.hidden = tab === 'island'
+    for (const button of nav.querySelectorAll('button')) {
+      if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page')
+      else button.removeAttribute('aria-current')
+    }
+    scene?.setActive(tab === 'island')
+    scene?.setLibraryLevel(state.library.level)
+    if (tab !== 'island') {
+      const top = screen.scrollTop
+      screen.replaceChildren(SCREENS[tab](ctx))
+      screen.scrollTop = top
+    }
+  }
+
+  const ctx: AppContext = {
+    game,
+    scene,
+    state: initialState,
+    async refresh() {
+      ctx.state = await game.load(new Date())
+      draw()
+    },
+    go(next) {
+      tab = next
+      draw()
+      screen.scrollTop = 0
+      void ctx.refresh()
+    },
+    async act(action) {
+      try {
+        await action()
+      } catch (e) {
+        toast(errorText(e))
+        return false
+      }
+      await ctx.refresh()
+      return true
+    },
+  }
+
+  if (scene) scene.onLibraryTap = () => ctx.go('quests')
+  // Coming back to the app may mean a new game day.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void ctx.refresh()
+  })
+  draw()
+}
