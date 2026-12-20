@@ -24,5 +24,7 @@ const MESSAGES: Record<GameErrorCode, string> = {
 export function errorText(error: unknown): string {
   if (error instanceof GameError) return MESSAGES[error.code]
   console.error(error)
-  return 'บันทึกไม่สำเร็จ ข้อมูลเดิมยังอยู่ครบ ลองใหม่อีกครั้งนะครับ'
+  // The error name lets a screenshot from the phone tell us what went wrong.
+  const name = error instanceof Error || error instanceof DOMException ? error.name : 'unknown'
+  return `บันทึกไม่สำเร็จ ข้อมูลเดิมยังอยู่ครบ ลองปิดเกมแล้วเปิดใหม่นะครับ (${name})`
 }

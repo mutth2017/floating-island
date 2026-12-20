@@ -28,13 +28,50 @@ function uid(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
 }
 
+/** Errors browsers raise when the database connection itself has gone away. */
+const CONNECTION_ERRORS = ['InvalidStateError', 'UnknownError', 'AbortError', 'TransactionInactiveError']
+
+function isConnectionError(error: unknown): boolean {
+  return CONNECTION_ERRORS.includes((error as { name?: string } | null)?.name ?? '')
+}
+
 export class StorageRepo {
-  constructor(private readonly db: FloatingIslandIDB) {}
+  private reopening: Promise<void> | null = null
+
+  constructor(
+    private db: FloatingIslandIDB,
+    private readonly open: () => Promise<FloatingIslandIDB>,
+  ) {}
+
+  /**
+   * Runs one database action. iOS Safari can drop the connection while the app is in the
+   * background, and every later call then fails, so reconnect and try once more.
+   * Actions must write rows with fixed ids, so that running one twice changes nothing.
+   */
+  private async use<T>(action: (db: FloatingIslandIDB) => Promise<T>): Promise<T> {
+    const db = this.db
+    try {
+      return await action(db)
+    } catch (error) {
+      if (!isConnectionError(error)) throw error
+      if (this.db === db) await this.reopen()
+      return action(this.db)
+    }
+  }
+
+  /** Calls that fail together share one new connection. */
+  private reopen(): Promise<void> {
+    this.reopening ??= (async () => {
+      this.db.close()
+      this.db = await this.open()
+    })().finally(() => { this.reopening = null })
+    return this.reopening
+  }
 
   // --- Player initialisation ---
 
   async isPlayerInitialized(playerId: string): Promise<boolean> {
-    const txs = await this.db.getAllFromIndex('wallet', 'by-player', playerId)
+    const txs = await this.use(db => db.getAllFromIndex('wallet', 'by-player', playerId))
     return txs.some(t => t.reason === 'initial')
   }
 
@@ -45,48 +82,42 @@ export class StorageRepo {
     const now = toLocalIso(date)
     const gameDay = getGameDay(date)
 
-    const idbTx = this.db.transaction(['wallet', 'settings', 'buildings'], 'readwrite')
-
-    await idbTx.objectStore('wallet').put({
-      id: uid('tx'),
-      player_id: playerId,
-      amount: ECONOMY.startingCoins,
-      reason: 'initial',
-      ref: 'game_start',
-      done_at: now,
-      game_day: gameDay,
-    } satisfies WalletTxRow)
-
-    await idbTx.objectStore('settings').put({
-      id: playerId,
-      player_id: playerId,
-      weeklyGoal: ECONOMY.weeklyGoalDefault,
-      libraryDifficulty: 'hard',
-      weeklyGoalClaimedWeek: '',
-    } satisfies SettingsRow)
-
-    for (const building of BUILDINGS) {
-      await idbTx.objectStore('buildings').put({
+    await this.commit({
+      wallet: [{
+        id: uid('tx'),
+        player_id: playerId,
+        amount: ECONOMY.startingCoins,
+        reason: 'initial',
+        ref: 'game_start',
+        done_at: now,
+        game_day: gameDay,
+      }],
+      settings: [{
+        id: playerId,
+        player_id: playerId,
+        weeklyGoal: ECONOMY.weeklyGoalDefault,
+        libraryDifficulty: 'hard',
+        weeklyGoalClaimedWeek: '',
+      }],
+      buildings: BUILDINGS.map(building => ({
         id: `${playerId}_${building.id}`,
         player_id: playerId,
         buildingId: building.id,
         level: 1,
         difficulty: 'hard',
         questDays: [],
-      } satisfies BuildingRow)
-    }
-
-    await idbTx.done
+      })),
+    })
   }
 
   // --- Quests ---
 
   async addQuestRow(quest: QuestRow): Promise<void> {
-    await this.db.put('quests', quest)
+    await this.use(db => db.put('quests', quest))
   }
 
   async getQuestsForPlayer(playerId: string): Promise<QuestRow[]> {
-    return this.db.getAllFromIndex('quests', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('quests', 'by-player', playerId))
   }
 
   async getQuestsForDay(playerId: string, gameDay: string): Promise<QuestRow[]> {
@@ -97,35 +128,35 @@ export class StorageRepo {
   // --- Books ---
 
   async saveBook(book: BookRow): Promise<void> {
-    await this.db.put('books', book)
+    await this.use(db => db.put('books', book))
   }
 
   async getBook(id: string): Promise<BookRow | undefined> {
-    return this.db.get('books', id)
+    return this.use(db => db.get('books', id))
   }
 
   async getBooks(playerId: string): Promise<BookRow[]> {
-    return this.db.getAllFromIndex('books', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('books', 'by-player', playerId))
   }
 
   // --- Wallet ---
 
   async addWalletTx(tx: WalletTxRow): Promise<void> {
-    await this.db.put('wallet', tx)
+    await this.use(db => db.put('wallet', tx))
   }
 
   async getBalance(playerId: string): Promise<number> {
-    const txs = await this.db.getAllFromIndex('wallet', 'by-player', playerId)
+    const txs = await this.use(db => db.getAllFromIndex('wallet', 'by-player', playerId))
     return txs.reduce((sum, t) => sum + t.amount, 0)
   }
 
   async getWalletHistory(playerId: string): Promise<WalletTxRow[]> {
-    return this.db.getAllFromIndex('wallet', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('wallet', 'by-player', playerId))
   }
 
   /** Coins earned from quests on a specific game day (for daily cap calculation). */
   async getQuestCoinsForDay(playerId: string, gameDay: string): Promise<number> {
-    const all = await this.db.getAllFromIndex('wallet', 'by-gameDay', gameDay)
+    const all = await this.use(db => db.getAllFromIndex('wallet', 'by-gameDay', gameDay))
     return all
       .filter(t => t.player_id === playerId && t.reason === 'quest' && t.amount > 0)
       .reduce((sum, t) => sum + t.amount, 0)
@@ -134,35 +165,35 @@ export class StorageRepo {
   // --- Buildings ---
 
   async saveBuilding(building: BuildingRow): Promise<void> {
-    await this.db.put('buildings', building)
+    await this.use(db => db.put('buildings', building))
   }
 
   async getBuilding(playerId: string, buildingId: string): Promise<BuildingRow | undefined> {
-    return this.db.get('buildings', `${playerId}_${buildingId}`)
+    return this.use(db => db.get('buildings', `${playerId}_${buildingId}`))
   }
 
   async getBuildings(playerId: string): Promise<BuildingRow[]> {
-    return this.db.getAllFromIndex('buildings', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('buildings', 'by-player', playerId))
   }
 
   // --- Inventory ---
 
   async setInventoryItem(item: InventoryRow): Promise<void> {
-    await this.db.put('inventory', item)
+    await this.use(db => db.put('inventory', item))
   }
 
   async getInventory(playerId: string): Promise<InventoryRow[]> {
-    return this.db.getAllFromIndex('inventory', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('inventory', 'by-player', playerId))
   }
 
   // --- Settings ---
 
   async getSettings(playerId: string): Promise<SettingsRow | undefined> {
-    return this.db.get('settings', playerId)
+    return this.use(db => db.get('settings', playerId))
   }
 
   async saveSettings(settings: SettingsRow): Promise<void> {
-    await this.db.put('settings', settings)
+    await this.use(db => db.put('settings', settings))
   }
 
   // --- Clear (used before import) ---
@@ -174,10 +205,14 @@ export class StorageRepo {
   // --- Multi-store writes ---
 
   /** Writes rows to several stores in one transaction: all of them are saved, or none. */
-  async commit(writes: Writes): Promise<void> {
+  commit(writes: Writes): Promise<void> {
+    return this.use(db => this.commitTo(db, writes))
+  }
+
+  private async commitTo(db: FloatingIslandIDB, writes: Writes): Promise<void> {
     const names = STORE_NAMES.filter(name => writes[name]?.length)
     if (names.length === 0) return
-    const tx = this.db.transaction(names, 'readwrite')
+    const tx = db.transaction(names, 'readwrite')
     const puts = names.flatMap(name => {
       const store = tx.objectStore(name) as unknown as { put(row: unknown): Promise<unknown> }
       return writes[name]!.map(row => store.put(row))
@@ -186,8 +221,12 @@ export class StorageRepo {
   }
 
   /** Swaps all of a player's data in one transaction, so a failed import keeps the old data. */
-  async replacePlayerData(playerId: string, writes: Writes): Promise<void> {
-    const tx = this.db.transaction(STORE_NAMES, 'readwrite')
+  replacePlayerData(playerId: string, writes: Writes): Promise<void> {
+    return this.use(db => this.replaceIn(db, playerId, writes))
+  }
+
+  private async replaceIn(db: FloatingIslandIDB, playerId: string, writes: Writes): Promise<void> {
+    const tx = db.transaction(STORE_NAMES, 'readwrite')
     const work: Promise<unknown>[] = [tx.done]
     for (const name of STORE_NAMES) {
       const store = tx.objectStore(name) as unknown as {
@@ -207,33 +246,34 @@ export class StorageRepo {
   // --- Photos, daily picks, quiz attempts, boxes ---
 
   async getPhotos(playerId: string): Promise<PhotoRow[]> {
-    return this.db.getAllFromIndex('photos', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('photos', 'by-player', playerId))
   }
 
   async getDailyPicks(playerId: string, gameDay: string): Promise<DailyPicksRow | undefined> {
-    return this.db.get('dailyPicks', `${playerId}_${gameDay}`)
+    return this.use(db => db.get('dailyPicks', `${playerId}_${gameDay}`))
   }
 
   async getAllDailyPicks(playerId: string): Promise<DailyPicksRow[]> {
-    return this.db.getAllFromIndex('dailyPicks', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('dailyPicks', 'by-player', playerId))
   }
 
   async getQuizAttempts(playerId: string): Promise<QuizAttemptRow[]> {
-    return this.db.getAllFromIndex('quizAttempts', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('quizAttempts', 'by-player', playerId))
   }
 
   async getBoxes(playerId: string): Promise<BoxRow[]> {
-    return this.db.getAllFromIndex('boxes', 'by-player', playerId)
+    return this.use(db => db.getAllFromIndex('boxes', 'by-player', playerId))
   }
 
+  /** Drops the connection. The next call opens a new one. */
   close(): void {
     this.db.close()
   }
 }
 
 export async function createRepo(dbName?: string): Promise<StorageRepo> {
-  const db = await openFloatingIslandDB(dbName)
-  return new StorageRepo(db)
+  const open = () => openFloatingIslandDB(dbName)
+  return new StorageRepo(await open(), open)
 }
 
 /** Requests persistent storage (survives browser data-clearing on iOS Safari 15.4+). */
