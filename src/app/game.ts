@@ -1,8 +1,10 @@
 // Connects pure engine rules to storage. All rule decisions come from src/engine.
 import { ALL_QUESTS, type QuestDef } from '../data/quests'
+import { ANIMALS, STARTER_ANIMAL_ID, type AnimalDef } from '../data/animals'
 import { BUILDINGS, BUILDING_IDS, type BuildingDef } from '../data/buildings'
 import { BUILDING_QUIZZES } from '../data/quizQuestions'
 import { DECORATION_IDS, SHOP_ITEMS, type ShopItemDef } from '../data/shopItems'
+import { companionBonus, eggProgress, hatchEgg, rankOdds, walkingAnimals, type EggProgress, type EggType, type RankOdds } from '../engine/eggs'
 import { quoteBuild, type BuildQuote } from '../engine/build'
 import { canSelectQuest } from '../engine/coins'
 import { isCardComplete, makeDrugQuiz, type DrugCardInput, type DrugQuestion } from '../engine/drugQuiz'
@@ -22,7 +24,7 @@ import { summarizeWeek, type WeekSummary } from '../engine/weekSummary'
 import { checkWeeklyGoal, pickWeeklyBoxReward, type WeeklyBoxResult } from '../engine/weeklyGoal'
 import { DEFAULT_PLAYER } from '../storage/db'
 import type {
-  BookRow, BoxRow, BuildingRow, DailyPick, DailyPicksRow, DrugCardRow, InventoryRow, Language, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
+  BookRow, BoxRow, BuildingRow, DailyPick, DailyPicksRow, DrugCardRow, EggProgressRow, EggRow, InventoryRow, Language, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
 } from '../storage/db'
 import { exportAll, importAll } from '../storage/exportImport'
 import type { Phase2Rows, StorageRepo, Writes } from '../storage/repo'
@@ -49,6 +51,8 @@ export type GameErrorCode =
   | 'box_missing'
   | 'cannot_build'
   | 'tiers_invalid'
+  | 'egg_missing'
+  | 'animal_missing'
   | EvidenceFailReason
   | QuestBlock
 
@@ -77,6 +81,8 @@ export interface GameState {
   quizAttempts: QuizAttemptRow[]
   weekSummary: WeekSummary
   weeklyClaimed: boolean
+  /** Weekly goals passed since the beginning */
+  weeklyGoalsPassed: number
   unopenedBoxes: BoxRow[]
   /** Null while the phase 2 switch is off */
   phase2: Phase2State | null
@@ -84,6 +90,13 @@ export interface GameState {
 
 export interface Phase2State extends Phase2Rows {
   buildings: BuildingRow[]
+}
+
+export interface HatchedEgg {
+  egg: EggRow
+  animal: AnimalDef
+  isNew: boolean
+  affection: number
 }
 
 export interface SubmitInput {
@@ -146,7 +159,7 @@ export class Game {
       repo.getBoxes(playerId),
     ])
     if (!library || !settings) throw new Error('Player data is incomplete')
-    const phase2 = this.phase2 ? await this.readPhase2(settings, now) : null
+    const phase2 = this.phase2 ? await this.readPhase2(settings, boxes.length, now) : null
     const week = getGameWeek(now)
     return {
       gameDay,
@@ -165,21 +178,59 @@ export class Game {
       quizAttempts,
       weekSummary: summarizeWeek(week.weekStart, gameDay, quests, wallet),
       weeklyClaimed: boxes.some(b => b.week_start === week.weekStart),
+      weeklyGoalsPassed: boxes.length,
       unopenedBoxes: boxes.filter(b => b.opened_at === null),
       phase2,
     }
   }
 
   /** Phase 1 data gets its phase 2 rows on first use, also after importing a phase 1 file. */
-  private async readPhase2(settings: SettingsRow, now: Date): Promise<Phase2State> {
+  private async readPhase2(settings: SettingsRow, weeklyGoalsPassed: number, now: Date): Promise<Phase2State> {
     const { repo, playerId } = this
     const rows = await repo.getPhase2(playerId)
     const writes = setUpPhase2(playerId, rows, settings, now)
     if (writes) await repo.commit(writes)
-    return {
-      ...(writes ? await repo.getPhase2(playerId) : rows),
-      buildings: await repo.getBuildings(playerId),
-    }
+    const buildings = await repo.getBuildings(playerId)
+    const eggs = earnedEggs(playerId, rows.eggs, buildings, weeklyGoalsPassed, now)
+    if (eggs) await repo.commit(eggs)
+    return { ...(writes || eggs ? await repo.getPhase2(playerId) : rows), buildings }
+  }
+
+  // --- Eggs and animals ---
+
+  /** The result is saved before anything is shown, so closing the game never loses or changes it. */
+  openEgg(eggId: string, rng: Rng, now: Date): Promise<HatchedEgg> {
+    return this.run(async () => {
+      const { phase2 } = await this.read(now)
+      const egg = phase2?.eggs.find(e => e.id === eggId && e.opened_at === null)
+      if (!phase2 || !egg) throw new GameError('egg_missing')
+      const before = missStreak(phase2)
+      const result = hatchEgg(egg.type, before, ANIMALS, rng)
+      const openedAt = toLocalIso(now)
+      const { animal } = result
+      const old = phase2.animals.find(a => a.animal_id === animal.id)
+      const opened: EggRow = {
+        ...egg, opened_at: openedAt, rank: result.rank, animal_id: animal.id, pity_counter: before,
+      }
+      const affection = old ? old.affection + 1 : 0
+      await this.repo.commit({
+        eggs: [opened],
+        animals: [{
+          id: `${this.playerId}_${animal.id}`, player_id: this.playerId, animal_id: animal.id, rank: animal.rank,
+          count: (old?.count ?? 0) + 1, affection, obtained_at: old?.obtained_at ?? openedAt,
+        }],
+        eggProgress: [progressRow(this.playerId, 'pity', result.missStreak)],
+      })
+      return { egg: opened, animal, isNew: !old, affection }
+    })
+  }
+
+  setCompanion(animalId: string, now: Date): Promise<void> {
+    return this.run(async () => {
+      const { phase2 } = await this.read(now)
+      if (!phase2?.animals.some(a => a.animal_id === animalId)) throw new GameError('animal_missing')
+      await this.repo.commit({ companion: [{ id: this.playerId, player_id: this.playerId, animal_id: animalId }] })
+    })
   }
 
   // --- Books ---
@@ -269,7 +320,7 @@ export class Game {
       const language = languageFor(state, def, input.language)
 
       const reward = assessQuestReward({
-        questId: def.id, area: def.area, size: def.size, gameDay, history: quests, catActive: CAT_ACTIVE,
+        questId: def.id, area: def.area, size: def.size, gameDay, history: quests, catActive: CAT_ACTIVE, companionBonus: companionMultiplier(state),
       })
       const doneAt = toLocalIso(now)
       const number = quests.filter(q => q.game_day === gameDay).length + 1
@@ -574,11 +625,69 @@ function languageFor(state: GameState, def: QuestDef, chosen?: Language): Langua
   return chosen ?? state.phase2.languageTrack[0]?.language ?? 'en'
 }
 
+// --- Eggs and animals ---
+
+const progressRow = (playerId: string, source: string, counted: number): EggProgressRow =>
+  ({ id: `${playerId}_${source}`, player_id: playerId, source, counted })
+
+/**
+ * New eggs for the quest days and weekly goals so far, or null when there are none.
+ * Counted from the start every time with fixed ids, so days from phase 1 count and no egg is ever given twice.
+ */
+function earnedEggs(
+  playerId: string, have: readonly EggRow[], buildings: readonly BuildingRow[], weeklyGoalsPassed: number, now: Date,
+): Writes | null {
+  const known = new Set(have.map(e => e.id))
+  const sources = [
+    ...buildings.map(b => ({ source: b.buildingId, type: 'building' as EggType, count: b.questDays.length })),
+    { source: 'golden', type: 'golden' as EggType, count: weeklyGoalsPassed },
+  ]
+  const eggs = sources.flatMap(({ source, type, count }) =>
+    Array.from({ length: eggProgress(type, count).eggs }, (_, i) => `${playerId}_egg_${source}_${i + 1}`)
+      .filter(id => !known.has(id))
+      .map((id): EggRow => ({
+        id, player_id: playerId, type, source_building: type === 'building' ? source : null,
+        earned_at: toLocalIso(now), opened_at: null, rank: null, animal_id: null, pity_counter: null,
+      })))
+  if (eggs.length === 0) return null
+  return { eggs, eggProgress: sources.map(s => progressRow(playerId, s.source, s.count)) }
+}
+
+const missStreak = (phase2: Phase2State): number =>
+  phase2.eggProgress.find(p => p.source === 'pity')?.counted ?? 0
+
+export const unopenedEggs = (state: GameState): EggRow[] =>
+  state.phase2?.eggs.filter(e => e.opened_at === null) ?? []
+
+export const buildingEggProgress = (building: BuildingRow): EggProgress =>
+  eggProgress('building', building.questDays.length)
+
+export const goldenEggProgress = (state: GameState): EggProgress => eggProgress('golden', state.weeklyGoalsPassed)
+
+/** Chances for the next egg of this type, and how far pity is. */
+export function nextEggOdds(state: GameState, type: EggType): { odds: RankOdds; missStreak: number } {
+  const streak = state.phase2 ? missStreak(state.phase2) : 0
+  return { odds: rankOdds(type, streak), missStreak: streak }
+}
+
+export const companionId = (state: GameState): string =>
+  state.phase2?.companion[0]?.animal_id ?? STARTER_ANIMAL_ID
+
+export const animalDef = (animalId: string): AnimalDef => ANIMALS.find(a => a.id === animalId)!
+
+/** Undefined while phase 2 is off: the engine then uses the phase 1 cat bonus. */
+const companionMultiplier = (state: GameState): number | undefined =>
+  state.phase2 ? companionBonus(animalDef(companionId(state)).rank) : undefined
+
+export const islandAnimals = (state: GameState): string[] =>
+  state.phase2 ? walkingAnimals(state.phase2.animals, companionId(state)) : []
+
 /** What a quest would pay if it were completed right now. */
 export function previewReward(state: GameState, def: QuestDef): QuestReward {
   return assessQuestReward({
     questId: def.id, area: def.area, size: def.size,
     gameDay: state.gameDay, history: state.quests, catActive: CAT_ACTIVE,
+    companionBonus: companionMultiplier(state),
   })
 }
 

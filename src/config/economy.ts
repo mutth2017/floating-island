@@ -30,4 +30,13 @@ export const ECONOMY_PHASE2 = {
   tierQuota: { hard: 2, medium: 3, easy: 3 } as const, // LOCKED
   drugQuizMinCards: 4,       // LOCKED
   englishStreakDays: 3,      // LOCKED: days in a row that open the bonus quest
+  daysPerBuildingEgg: 10,    // LOCKED: days with a quest in one building
+  goalsPerGoldenEgg: 4,      // LOCKED: weekly goals passed, not necessarily in a row
+  pityEggs: 10,              // LOCKED: this many eggs in a row below B, then the next is B or better
+  eggOdds: {                 // percent, each row adds up to 100
+    building: { D: 45, C: 30, B: 15, A: 8, S: 2 },   // PROPOSED
+    golden:   { D: 30, C: 30, B: 22, A: 13, S: 5 },  // PROPOSED, but S 5 is LOCKED
+  } as const,
+  companionBonus: { C: 1.06, B: 1.07, A: 1.08, S: 1.10 } as const, // PROPOSED. Rank D is ECONOMY.catBonus (LOCKED)
+  maxWalkingAnimals: 6,      // LOCKED
 } as const

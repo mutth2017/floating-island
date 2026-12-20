@@ -20,6 +20,7 @@ export interface QuestRewardInput {
   gameDay: string
   history: readonly QuestHistoryEntry[]
   catActive: boolean
+  companionBonus?: number
 }
 
 export interface QuestReward extends CoinCalcResult {
@@ -59,7 +60,7 @@ export function isAreaForgotten(
 
 /** Full reward for completing one quest now, given everything completed before it. */
 export function assessQuestReward(input: QuestRewardInput): QuestReward {
-  const { questId, area, size, gameDay, history, catActive } = input
+  const { questId, area, size, gameDay, history, catActive, companionBonus } = input
   const repeatCountToday =
     history.filter(q => q.game_day === gameDay && questKey(q) === questId).length + 1
   const capUsedBefore = questCoinsOnDay(history, gameDay)
@@ -69,6 +70,7 @@ export function assessQuestReward(input: QuestRewardInput): QuestReward {
     repeatCountToday,
     areaForgotten,
     catActive,
+    companionBonus,
     capRemaining: ECONOMY.dailyCoinCap - capUsedBefore,
   })
   return {

@@ -1,4 +1,6 @@
-export type AnimalRank = 'D' | 'C' | 'B' | 'A' | 'S'
+import type { Rank } from '../engine/eggs'
+
+export type AnimalRank = Rank
 
 export interface AnimalDef {
   id: string

@@ -1,4 +1,4 @@
-import { buildingLevels, type Game } from '../app/game'
+import { buildingLevels, islandAnimals, type Game } from '../app/game'
 import { IslandScene } from '../scene/IslandScene'
 import { getGreeting } from '../scene/greetings'
 import type { GameScene } from '../scene/SceneBase'
@@ -66,7 +66,7 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
     scene?.setActive(tab === 'island')
     scene?.setBuildings(buildingLevels(state))
     scene?.setDecorations(state.ownedItemIds)
-    scene?.setAnimals?.(['orange_cat'])
+    scene?.setAnimals?.(islandAnimals(state))
     if (tab !== 'island') {
       const top = screen.scrollTop
       screen.replaceChildren(screens[tab]!(ctx))

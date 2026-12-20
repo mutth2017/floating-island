@@ -8,6 +8,8 @@ export interface CoinCalcInput {
   /** True when the area has gone untouched for 5+ game days */
   areaForgotten: boolean
   catActive: boolean
+  /** Multiplier of the walking animal; the cat's when left out */
+  companionBonus?: number
   /** Coins remaining before the daily cap; pass 0 when cap is already hit */
   capRemaining: number
 }
@@ -36,10 +38,11 @@ export function calcCoins(input: CoinCalcInput): CoinCalcResult {
   }
 
   if (input.catActive) {
-    amount = amount * ECONOMY.catBonus
+    amount = amount * (input.companionBonus ?? ECONOMY.catBonus)
   }
 
-  const raw = Math.floor(amount)
+  // The small margin keeps e.g. 10 × 1.1 from landing just under a whole number.
+  const raw = Math.floor(amount + 1e-9)
   const safeRemaining = Math.max(0, input.capRemaining)
   const coins = Math.min(raw, safeRemaining)
 
