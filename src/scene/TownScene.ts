@@ -54,7 +54,10 @@ export class TownScene extends SceneBase implements GameScene {
 
   constructor(canvas: HTMLCanvasElement) {
     super(canvas, ISLAND_RADIUS + 0.3, new THREE.Vector3(0, 12, 10))
-    this.islandGroup.add(createGround())
+    this.setUpShadows()
+    const ground = createGround()
+    ground.receiveShadow = true
+    this.islandGroup.add(ground)
     const hitGeometry = new THREE.BoxGeometry(3.5, 2.2, 3)
     for (const b of BUILDINGS) {
       const hit = new THREE.Mesh(hitGeometry)
@@ -92,6 +95,7 @@ export class TownScene extends SceneBase implements GameScene {
       model.position.set(0, 0, 0)
       model.rotation.y = 0
       const object = bake(model)
+      object.castShadow = true
       object.position.set(Math.sin(angle!) * DECORATION_RADIUS, GROUND_Y, Math.cos(angle!) * DECORATION_RADIUS)
       this.decorations.set(id, object)
       this.islandGroup.add(object)
@@ -112,6 +116,7 @@ export class TownScene extends SceneBase implements GameScene {
         return
       }
       const object = createAnimal(id)
+      object.castShadow = true
       object.scale.setScalar(ANIMAL_SCALE)
       this.walkers.set(id, { object, offset, happyLeft: 0 })
       this.islandGroup.add(object)
@@ -169,8 +174,24 @@ export class TownScene extends SceneBase implements GameScene {
     if (hit) this.onBuildingTap?.(hit.object.userData.buildingId as string)
   }
 
+  /** Sun from the upper left. Only this scene has shadows; the phase 1 island stays as it was. */
+  private setUpShadows(): void {
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.sun.position.set(-8, 13, 7)
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.normalBias = 0.03
+    const view = this.sun.shadow.camera
+    const reach = ISLAND_RADIUS + 0.5
+    Object.assign(view, { left: -reach, right: reach, top: reach, bottom: -reach, near: 3, far: 32 })
+    view.updateProjectionMatrix()
+  }
+
   private place<T extends THREE.Object3D>(object: T, slot: number): T {
     object.position.copy(slotPosition(slot))
+    // Ring buildings look a little towards the middle, so a side wall shows as well
+    object.rotation.y = -Math.sign(Math.round(object.position.x)) * 0.35
     this.islandGroup.add(object)
     return object
   }
@@ -179,7 +200,7 @@ export class TownScene extends SceneBase implements GameScene {
 function createGround(): THREE.Mesh {
   const k = new Kit()
   const r = ISLAND_RADIUS
-  k.tube(0x68a832, r, r * 0.97, 0.6, 0, GROUND_Y - 0.6, 0, 14)
+  k.tube(0x8dbd4c, r, r * 0.97, 0.6, 0, GROUND_Y - 0.6, 0, 14)
   k.tube(0x9b6b3a, r * 0.97, r * 0.84, 1.4, 0, -1.7, 0, 14)
   k.tube(0x706050, r * 0.84, r * 0.6, 1.9, 0, -3.6, 0, 14)
   k.cone(0x504030, r * 0.6, 2.6, 0, -6.2, 0, 9).rotation.x = Math.PI

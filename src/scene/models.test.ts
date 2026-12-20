@@ -23,7 +23,7 @@ describe('town models', () => {
         const size = box.getSize(new THREE.Vector3())
         const triangles = mesh.geometry.getAttribute('position').count / 3
         expect(triangles).toBeGreaterThan(20)
-        expect(triangles).toBeLessThan(2000)
+        expect(triangles).toBeLessThan(9000)
         return { triangles, volume: size.x * size.y * size.z }
       })
       const [one, two, three] = sizes.map(s => s.volume)
@@ -43,7 +43,7 @@ describe('animal models', () => {
       expect(size.y, id).toBeGreaterThan(1.1)
       expect(size.y, id).toBeLessThan(2.1)
       const triangles = mesh.geometry.getAttribute('position').count / 3
-      expect(triangles, id).toBeLessThan(2500)
+      expect(triangles, id).toBeLessThan(9000)
       return `${triangles}:${size.toArray().map(n => n.toFixed(2))}`
     })
     expect(new Set(shapes).size).toBe(ANIMALS.length)

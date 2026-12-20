@@ -26,6 +26,7 @@ export abstract class SceneBase {
   protected readonly scene = new THREE.Scene()
   protected readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200)
   protected readonly islandGroup = new THREE.Group()
+  protected readonly sun = new THREE.DirectionalLight(0xfff5e0, 2.4)
   protected isDragging = false
   protected readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   private readonly resizeObserver: ResizeObserver
@@ -47,11 +48,10 @@ export abstract class SceneBase {
     this.scene.background = new THREE.Color(0x87c8ea)
 
     const ambient = new THREE.AmbientLight(0xffffff, 1.5)
-    const sun = new THREE.DirectionalLight(0xfff5e0, 2.4)
-    sun.position.set(5, 12, 8)
+    this.sun.position.set(5, 12, 8)
     const fill = new THREE.DirectionalLight(0xd0e8ff, 0.8)
     fill.position.set(-5, 4, -8)
-    this.scene.add(ambient, sun, fill, this.islandGroup)
+    this.scene.add(ambient, this.sun, fill, this.islandGroup)
 
     this._bindPointer(canvas)
     this.resizeObserver = new ResizeObserver(() => this._resize())

@@ -33,7 +33,7 @@ function drawAll(): Map<string, string> {
     renderer.render(scene, camera)
     result.set(id, renderer.domElement.toDataURL('image/png'))
     scene.remove(animal)
-    animal.geometry.dispose()
+    animal.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
   }
   // Phones allow only a few WebGL contexts; give this one back.
   renderer.dispose()
