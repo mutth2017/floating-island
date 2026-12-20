@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, it, expect } from 'vitest'
 import { createRepo } from '../storage/repo'
-import { Game, type GameErrorCode } from './game'
+import { Game, upgradePlan, type GameErrorCode } from './game'
 
 let seq = 0
 const at = (day: number, hour = 10) => new Date(2026, 11, day, hour, 0, 0)
@@ -110,5 +110,84 @@ describe('quests', () => {
     await fails(game.submitQuest({ ...mid, bookId: 'nope' }, at(19)), 'book_missing')
     await fails(game.submitQuest({ ...mid, pickId: picks[2]!.id, questId: 'library_big', summary: ['ก'] }, at(19)), 'summary_missing')
     expect(await game.load(at(19))).toEqual(before)
+  })
+})
+
+describe('shop', () => {
+  it('treats can be bought again; a decoration only once', async () => {
+    const { game } = await setup()
+    await game.buyItem('cat_treat', at(19))
+    await game.buyItem('cat_treat', at(19))
+    await game.buyItem('bench', at(19))
+    const st = await game.load(at(19))
+    expect(st.balance).toBe(40)
+    expect(st.ownedItemIds).toEqual(['bench'])
+    await fails(game.buyItem('bench', at(19)), 'cannot_buy')
+    await fails(game.buyItem('lamp', at(19)), 'cannot_buy')
+    expect((await game.load(at(19))).balance).toBe(40)
+  })
+})
+
+describe('library upgrade', () => {
+  /** Reads on `days` different days, starting Monday Dec 14. */
+  async function readDays(s: Setup, days: number) {
+    for (let d = 0; d < days; d++) await read(s, 'mid', at(14 + d))
+  }
+
+  it('lv2 needs 6 quest days and 150 coins, once a week', async () => {
+    const s = await setup()
+    await readDays(s, 5)
+    await fails(s.game.upgradeLibrary(at(18)), 'cannot_upgrade')
+    expect(upgradePlan(await s.game.load(at(18)))).toMatchObject({
+      targetLevel: 2, price: 150, canUpgrade: false, needs: { questDaysMissing: 1, coinsMissing: 0 },
+    })
+    await read(s, 'mid', at(19))
+    const before = (await s.game.load(at(19))).balance
+    await s.game.upgradeLibrary(at(19))
+    const st = await s.game.load(at(19))
+    expect(st.library.level).toBe(2)
+    expect(st.balance).toBe(before - 150)
+    expect(upgradePlan(st)!.needs).toMatchObject({ waitForNextWeek: true, quizMissing: true })
+    expect(upgradePlan(await s.game.load(at(21)))!.needs.waitForNextWeek).toBe(false)
+  })
+
+  it('lv3: a failed quiz costs nothing and reopens next week; passing unlocks the upgrade', async () => {
+    const s = await setup()
+    const { game, bookId } = s
+    await fails(game.submitQuiz(bookId, [true, true, true, true, true], at(14)), 'quiz_unavailable') // still lv1
+    await readDays(s, 15)
+    await game.upgradeLibrary(at(14 + 14)) // Mon Dec 28
+    const now = at(29)
+    const before = (await game.load(now)).balance
+    expect((await game.submitQuiz(bookId, [true, true, false, false, false], now)).passed).toBe(false)
+    expect((await game.load(now)).balance).toBe(before)
+    await fails(game.submitQuiz(bookId, [true, true, true, true, true], now), 'quiz_unavailable')
+
+    const nextWeek = new Date(2027, 0, 4, 10)
+    expect((await game.submitQuiz(bookId, [true, true, true, false, false], nextWeek)).passed).toBe(true)
+    await s.repo.addWalletTx({ id: 'gift', player_id: 'mut', amount: 400, reason: 'initial', ref: '', done_at: '', game_day: '2026-12-14' })
+    await game.upgradeLibrary(nextWeek)
+    const st = await game.load(nextWeek)
+    expect(st.library.level).toBe(3)
+    expect(upgradePlan(st)).toBeNull()
+  })
+
+  it('settings change the price and stay inside 3 to 7 days', async () => {
+    const { game } = await setup()
+    await game.updateSettings({ libraryDifficulty: 'easy', weeklyGoal: 3 }, at(19))
+    const st = await game.load(at(19))
+    expect(upgradePlan(st)!.price).toBe(250)
+    expect(st.settings.weeklyGoal).toBe(3)
+    await fails(game.updateSettings({ weeklyGoal: 2 }, at(19)), 'setting_invalid')
+    await fails(game.updateSettings({ weeklyGoal: 8 }, at(19)), 'setting_invalid')
+  })
+
+  it('weeks away remove nothing', async () => {
+    const s = await setup()
+    await readDays(s, 2)
+    await s.game.buyItem('bench', at(15))
+    const a = await s.game.load(at(15))
+    const b = await s.game.load(new Date(2027, 1, 20, 10))
+    expect([b.balance, b.exp, b.library, b.ownedItemIds]).toEqual([a.balance, a.exp, a.library, a.ownedItemIds])
   })
 })

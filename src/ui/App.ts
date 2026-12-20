@@ -5,6 +5,8 @@ import type { AppContext, Tab } from './context'
 import { h, toast } from './dom'
 import { errorText } from './messages'
 import { renderQuests } from './questScreen'
+import { openSettingsSheet } from './settingsSheet'
+import { renderShop } from './shopScreen'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'island', label: 'เกาะ', icon: '🏝️' },
@@ -17,7 +19,7 @@ const soon = () => h('div', { class: 'screen-inner' }, h('p', { class: 'empty' }
 
 const SCREENS: Record<Exclude<Tab, 'island'>, (ctx: AppContext) => HTMLElement> = {
   quests: renderQuests,
-  shop: soon,
+  shop: renderShop,
   week: soon,
 }
 
@@ -27,7 +29,7 @@ export async function startApp(root: HTMLElement, game: Game): Promise<void> {
   const canvas = h('canvas', { id: 'island-canvas', role: 'img', 'aria-label': 'เกาะลอยฟ้าของคุณ' })
   const coins = h('div', { class: 'coins' })
   const settingsButton = h('button', {
-    class: 'icon-btn', type: 'button', 'aria-label': 'ตั้งค่า', onclick: () => toast('กำลังสร้าง'),
+    class: 'icon-btn', type: 'button', 'aria-label': 'ตั้งค่า', onclick: () => openSettingsSheet(ctx),
   }, '⚙️')
   const bubble = h('div', { class: 'cat-bubble' })
   const screen = h('main', { class: 'screen', hidden: true })
@@ -59,6 +61,7 @@ export async function startApp(root: HTMLElement, game: Game): Promise<void> {
     }
     scene?.setActive(tab === 'island')
     scene?.setLibraryLevel(state.library.level)
+    scene?.setDecorations(state.ownedItemIds)
     if (tab !== 'island') {
       const top = screen.scrollTop
       screen.replaceChildren(SCREENS[tab](ctx))

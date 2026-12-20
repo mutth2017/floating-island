@@ -14,6 +14,10 @@ const MESSAGES: Record<GameErrorCode, string> = {
   book_missing: 'เลือกหนังสือก่อนนะครับ',
   photo_missing: 'ถ่ายรูปหน้าหนังสือสักรูปก่อนส่งนะครับ',
   summary_missing: 'เขียนสรุปให้ครบ 3 บรรทัดนะครับ สั้นๆ ก็พอ',
+  cannot_buy: 'ยังซื้อชิ้นนี้ไม่ได้ครับ',
+  cannot_upgrade: 'เงื่อนไขอัปเกรดยังไม่ครบครับ',
+  quiz_unavailable: 'สัปดาห์นี้ทำแบบฝึกไปแล้ว สัปดาห์หน้ามาลองใหม่ได้ครับ',
+  setting_invalid: 'ค่านี้ใช้ไม่ได้ครับ',
 }
 
 export function errorText(error: unknown): string {

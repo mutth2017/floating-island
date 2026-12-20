@@ -53,3 +53,24 @@ export function checkUpgrade(input: UpgradeInput): UpgradeResult {
 
   return { canUpgrade: true, ...info }
 }
+
+export interface UpgradeNeeds {
+  coinsMissing: number
+  questDaysMissing: number
+  quizMissing: boolean
+  /** Already upgraded as much as this week allows */
+  waitForNextWeek: boolean
+}
+
+/** Everything still missing at once, so the UI can show the full list instead of one reason. */
+export function listUpgradeNeeds(input: UpgradeInput): UpgradeNeeds {
+  const { price, questDaysRequired } = checkUpgrade(input)
+  return {
+    coinsMissing: Math.max(0, price - input.walletBalance),
+    questDaysMissing: Math.max(0, questDaysRequired - input.questDays),
+    quizMissing: input.targetLevel === 3 && !input.quizPassed,
+    waitForNextWeek:
+      input.upgradesThisWeek >= ECONOMY.weeklyUpgradeLimit ||
+      input.buildingUpgradesThisWeek >= ECONOMY.buildingWeeklyUpgradeLimit,
+  }
+}

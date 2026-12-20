@@ -1,15 +1,23 @@
 // Connects pure engine rules to storage. All rule decisions come from src/engine.
 import { QUEST_DEFS, type QuestDef } from '../data/quests'
+import { LIBRARY_QUIZ } from '../data/quizQuestions'
+import { SHOP_ITEMS, type ShopItemDef } from '../data/shopItems'
 import { canSelectQuest } from '../engine/coins'
 import { isSummaryComplete, validateBook, type BookFailReason } from '../engine/evidence'
 import { validatePageEvidence, type PageCheckFailReason } from '../engine/pageCheck'
 import { assessQuestReward, questCoinsOnDay, totalExp, type QuestReward } from '../engine/questReward'
+import { getQuizStatus, isQuizPassed, type QuizStatus } from '../engine/quiz'
+import { checkPurchase, type PurchaseCheck } from '../engine/shop'
 import { getGameDay, getGameWeek, toLocalIso } from '../engine/time'
+import type { Difficulty } from '../engine/types'
+import { checkUpgrade, listUpgradeNeeds, type UpgradeInput, type UpgradeNeeds } from '../engine/upgrade'
 import { DEFAULT_PLAYER } from '../storage/db'
 import type {
-  BookRow, BuildingRow, DailyPick, DailyPicksRow, QuestRow, SettingsRow, WalletTxRow,
+  BookRow, BuildingRow, DailyPick, DailyPicksRow, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
 } from '../storage/db'
+import { exportAll, importAll } from '../storage/exportImport'
 import type { StorageRepo } from '../storage/repo'
+import { ECONOMY } from '../config/economy'
 
 /** Phase 1: the orange cat always walks on the island. */
 const CAT_ACTIVE = true
@@ -24,6 +32,10 @@ export type GameErrorCode =
   | 'book_missing'
   | 'photo_missing'
   | 'summary_missing'
+  | 'cannot_buy'
+  | 'cannot_upgrade'
+  | 'quiz_unavailable'
+  | 'setting_invalid'
 
 export class GameError extends Error {
   constructor(readonly code: GameErrorCode) {
@@ -43,6 +55,8 @@ export interface GameState {
   library: BuildingRow
   settings: SettingsRow
   picks: DailyPick[]
+  ownedItemIds: string[]
+  quizAttempts: QuizAttemptRow[]
 }
 
 export interface SubmitInput {
@@ -85,13 +99,15 @@ export class Game {
     const { repo, playerId } = this
     await repo.initPlayer(playerId, now)
     const gameDay = getGameDay(now)
-    const [quests, wallet, books, library, settings, picks] = await Promise.all([
+    const [quests, wallet, books, library, settings, picks, inventory, quizAttempts] = await Promise.all([
       repo.getQuestsForPlayer(playerId),
       repo.getWalletHistory(playerId),
       repo.getBooks(playerId),
       repo.getBuilding(playerId, LIBRARY_ID),
       repo.getSettings(playerId),
       repo.getDailyPicks(playerId, gameDay),
+      repo.getInventory(playerId),
+      repo.getQuizAttempts(playerId),
     ])
     if (!library || !settings) throw new Error('Player data is incomplete')
     return {
@@ -106,6 +122,8 @@ export class Game {
       library,
       settings,
       picks: picks?.picks ?? [],
+      ownedItemIds: inventory.filter(i => i.quantity > 0).map(i => i.itemId),
+      quizAttempts,
     }
   }
 
@@ -222,6 +240,89 @@ export class Game {
     })
   }
 
+  // --- Shop and upgrades ---
+
+  buyItem(itemId: string, now: Date): Promise<void> {
+    return this.run(async () => {
+      const state = await this.read(now)
+      const item = SHOP_ITEMS.find(i => i.id === itemId)
+      if (!item) throw new GameError('unknown_item')
+      if (!purchaseCheck(state, item).canBuy) throw new GameError('cannot_buy')
+      await this.repo.commit({
+        wallet: [this.tx(newId('tx'), -item.price, 'shop_purchase', item.id, now)],
+        // Treats are eaten on the spot, so only decorations are stored.
+        inventory: item.type === 'decoration'
+          ? [{ id: `${this.playerId}_${item.id}`, player_id: this.playerId, itemId: item.id, quantity: 1 }]
+          : [],
+      })
+    })
+  }
+
+  upgradeLibrary(now: Date): Promise<void> {
+    return this.run(async () => {
+      const state = await this.read(now)
+      const input = upgradeInput(state)
+      if (!input) throw new GameError('cannot_upgrade')
+      const check = checkUpgrade(input)
+      if (!check.canUpgrade) throw new GameError('cannot_upgrade')
+      await this.repo.commit({
+        wallet: [this.tx(newId('tx'), -check.price, 'upgrade', `${LIBRARY_ID}_lv${input.targetLevel}`, now)],
+        buildings: [{ ...state.library, level: input.targetLevel }],
+      })
+    })
+  }
+
+  /** `answers`: one self-judged result per quiz question. */
+  submitQuiz(bookId: string, answers: boolean[], now: Date): Promise<QuizAttemptRow> {
+    return this.run(async () => {
+      const state = await this.read(now)
+      if (state.library.level !== 2 || quizStatus(state) !== 'available' || answers.length !== LIBRARY_QUIZ.length) {
+        throw new GameError('quiz_unavailable')
+      }
+      if (!state.books.some(b => b.id === bookId)) throw new GameError('book_missing')
+      const score = answers.filter(Boolean).length
+      const attempt: QuizAttemptRow = {
+        id: `${this.playerId}_${LIBRARY_ID}_${state.week.weekStart}`,
+        player_id: this.playerId,
+        buildingId: LIBRARY_ID,
+        book_id: bookId,
+        week_start: state.week.weekStart,
+        score,
+        total: answers.length,
+        passed: isQuizPassed(score, answers.length, state.settings.libraryDifficulty),
+        done_at: toLocalIso(now),
+      }
+      await this.repo.commit({ quizAttempts: [attempt] })
+      return attempt
+    })
+  }
+
+  // --- Settings and backup ---
+
+  updateSettings(change: { weeklyGoal?: number; libraryDifficulty?: Difficulty }, now: Date): Promise<void> {
+    return this.run(async () => {
+      const { settings, library } = await this.read(now)
+      const next = { ...settings, ...change }
+      if (!Number.isInteger(next.weeklyGoal) ||
+          next.weeklyGoal < ECONOMY.weeklyGoalMin || next.weeklyGoal > ECONOMY.weeklyGoalMax) {
+        throw new GameError('setting_invalid')
+      }
+      await this.repo.commit({
+        settings: [next],
+        buildings: [{ ...library, difficulty: next.libraryDifficulty }],
+      })
+    })
+  }
+
+  exportJson(): Promise<string> {
+    return this.run(() => exportAll(this.repo, this.playerId))
+  }
+
+  /** Replaces all data. The caller asks for confirmation first. */
+  importJson(json: string): Promise<void> {
+    return this.run(() => importAll(this.repo, json, this.playerId))
+  }
+
   private tx(
     id: string, amount: number, reason: WalletTxRow['reason'], ref: string, now: Date,
   ): WalletTxRow {
@@ -244,6 +345,56 @@ export function previewReward(state: GameState, def: QuestDef): QuestReward {
     questId: def.id, area: def.area, size: def.size,
     gameDay: state.gameDay, history: state.quests, catActive: CAT_ACTIVE,
   })
+}
+
+export function purchaseCheck(state: GameState, item: ShopItemDef): PurchaseCheck {
+  return checkPurchase({
+    price: item.price,
+    repeatable: item.repeatable,
+    alreadyOwned: state.ownedItemIds.includes(item.id),
+    walletBalance: state.balance,
+  })
+}
+
+export function quizStatus(state: GameState): QuizStatus {
+  return getQuizStatus(state.quizAttempts.filter(a => a.buildingId === LIBRARY_ID), state.week.weekStart)
+}
+
+/** Engine input for the library's next upgrade, or null at the top level. */
+function upgradeInput(state: GameState): UpgradeInput | null {
+  const { library, week, wallet } = state
+  if (library.level === 3) return null
+  const upgrades = wallet.filter(t =>
+    t.reason === 'upgrade' && t.game_day >= week.weekStart && t.game_day <= week.weekEnd)
+  return {
+    buildingId: LIBRARY_ID,
+    targetLevel: library.level === 1 ? 2 : 3,
+    difficulty: state.settings.libraryDifficulty,
+    walletBalance: state.balance,
+    questDays: library.questDays.length,
+    quizPassed: quizStatus(state) === 'passed',
+    upgradesThisWeek: upgrades.length,
+    buildingUpgradesThisWeek: upgrades.filter(t => t.ref.startsWith(`${LIBRARY_ID}_lv`)).length,
+  }
+}
+
+export interface UpgradePlan {
+  targetLevel: 2 | 3
+  price: number
+  questDays: number
+  questDaysRequired: number
+  canUpgrade: boolean
+  needs: UpgradeNeeds
+}
+
+export function upgradePlan(state: GameState): UpgradePlan | null {
+  const input = upgradeInput(state)
+  if (!input) return null
+  const { price, questDaysRequired, canUpgrade } = checkUpgrade(input)
+  return {
+    targetLevel: input.targetLevel, questDays: input.questDays,
+    price, questDaysRequired, canUpgrade, needs: listUpgradeNeeds(input),
+  }
 }
 
 function newId(prefix: string): string {

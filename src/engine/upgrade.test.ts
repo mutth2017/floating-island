@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { checkUpgrade } from './upgrade'
+import { checkUpgrade, listUpgradeNeeds } from './upgrade'
 
 const base = {
   buildingId: 'library',
@@ -87,5 +87,24 @@ describe('checkUpgrade — ระดับความยาก', () => {
     })
     expect(r.canUpgrade).toBe(true)
     expect(r.price).toBe(600)
+  })
+})
+
+describe('listUpgradeNeeds', () => {
+  it('lists every missing condition together', () => {
+    expect(listUpgradeNeeds({ ...base, targetLevel: 3, walletBalance: 360, questDays: 13 })).toEqual({
+      coinsMissing: 40, questDaysMissing: 2, quizMissing: true, waitForNextWeek: false,
+    })
+  })
+  it('is empty exactly when checkUpgrade allows it', () => {
+    const input = { ...base, questDays: 6, walletBalance: 150 }
+    expect(checkUpgrade(input).canUpgrade).toBe(true)
+    expect(listUpgradeNeeds(input)).toEqual({
+      coinsMissing: 0, questDaysMissing: 0, quizMissing: false, waitForNextWeek: false,
+    })
+  })
+  it('flags the weekly limit', () => {
+    expect(listUpgradeNeeds({ ...base, buildingUpgradesThisWeek: 1 }).waitForNextWeek).toBe(true)
+    expect(listUpgradeNeeds({ ...base, upgradesThisWeek: 2 }).waitForNextWeek).toBe(true)
   })
 })
