@@ -1,6 +1,8 @@
 import type * as THREE from 'three'
 import { AnimalKit, Blob, front, type Vec } from './animalKit'
 import { bakeDetailed } from './bakeDetailed'
+import { CLAY_ANIMALS } from './clay/clayAnimals'
+import { sculpt } from './clay/sculpt'
 
 const INK = 0x3a241c
 const WHITE = 0xffffff
@@ -64,13 +66,6 @@ function pointedEars(k: AnimalKit, color: number, inner: number, size = 1, sprea
   }
 }
 
-function roundEars(k: AnimalKit, color: number, inner: number, r = 0.15, rim = color): void {
-  for (const side of SIDES) {
-    k.oval(rim, [side * 0.39, 1.38, 0.1], [r, r * 1.05, r * 0.55])
-    k.oval(inner, [side * 0.385, 1.375, 0.1 + r * 0.32], [r * 0.66, r * 0.7, r * 0.4]).userData.noInk = true
-  }
-}
-
 // ---- Standing pets: big head, small body, short legs ----
 
 interface Look {
@@ -121,7 +116,8 @@ function dogMuzzle(k: AnimalKit, color: number, size = 1): void {
 
 // ---- The collection ----
 
-const ANIMALS: Record<string, (k: AnimalKit) => void> = {
+/** Built from overlapping shapes with ink lines. The others are clay (D-47). */
+const DRAWN_ANIMALS: Record<string, (k: AnimalKit) => void> = {
   orange_cat(k) {
     const FUR = 0xffb45a
     const DARK = 0xe58a35
@@ -137,33 +133,6 @@ const ANIMALS: Record<string, (k: AnimalKit) => void> = {
     for (const part of [[0.3, 0.4], [0.52, 0.62]] as const) k.limb(DARK, TAIL, [0.088, 0.083, 0.088, 0.088], { part, steps: 2 })
     k.limb(CREAM, TAIL, [0.09, 0.086, 0.09, 0.09], { part: [0.8, 1], steps: 4 })
     k.oval(CREAM, [0.36, 1.1, -0.7], [0.09, 0.09, 0.09], 10)
-  },
-
-  fat_hamster(k) {
-    const FUR = 0xf5c078
-    const trunk = new Blob([0, 0.5, -0.05], [0.5, 0.48, 0.43], 0.14)
-    const head = new Blob([0, 1.02, 0.08], [0.5, 0.4, 0.4], 0.18)
-    k.body(trunk, FUR, 24)
-    k.spot(trunk, front(0, -0.12), 0.62, 0.72, 0xfffaf0, 1)
-    k.body(head, FUR, 26)
-    k.spot(head, front(0, -0.5), 0.72, 0.4, 0xfffaf0, 1)
-    k.stripe(head, [front(0, 0.5), front(0, 0.75), front(0, 0.97)], 0.13, 0xcf9248, 2)
-    eyes(k, head, { iris: 0x5a3a24, x: 0.4, y: 0.03, size: 0.95 })
-    blush(k, head, 0xf98f82, 0.66, -0.26)
-    smile(k, head, 0xe9808a, -0.2)
-    for (const side of SIDES) k.spot(head, front(side * 0.022, -0.39), 0.02, 0.035, WHITE, 6)
-    whiskers(k, 0x9a6a3c, 0.94, 0.36, 0.44)
-    roundEars(k, FUR, PINK, 0.14)
-    // Paws around a sunflower seed
-    k.oval(0x4a3a30, [0, 0.58, 0.47], [0.11, 0.17, 0.07], 12)
-    const seed = new Blob([0, 0.58, 0.47], [0.11, 0.17, 0.07])
-    for (const x of [-0.45, 0, 0.45]) k.stripe(seed, [front(x * 0.6, -0.75), front(x, 0), front(x * 0.4, 0.85)], 0.16, 0xd8c8a8, 1)
-    for (const side of SIDES) {
-      k.limb(FUR, [[side * 0.42, 0.66, 0.15], [side * 0.32, 0.56, 0.36], [side * 0.18, 0.57, 0.45]], [0.11, 0.1, 0.07], { steps: 5 })
-      k.oval(PINK, [side * 0.13, 0.57, 0.5], [0.06, 0.055, 0.05], 10)
-      k.oval(PINK, [side * 0.24, 0.08, 0.25], [0.14, 0.08, 0.18], 12)
-    }
-    k.oval(FUR, [0, 0.2, -0.5], [0.07, 0.07, 0.08], 10)
   },
 
   shiba_puppy(k) {
@@ -238,53 +207,6 @@ const ANIMALS: Record<string, (k: AnimalKit) => void> = {
       k.oval(0xffdf76, [0.26 + Math.sin(a) * 0.075, 1.43 + Math.cos(a) * 0.075, 0.3], [0.055, 0.055, 0.03], 8)
     }
     k.oval(0xe89a2c, [0.26, 1.43, 0.33], [0.04, 0.04, 0.025], 8).userData.noInk = true
-  },
-
-  grey_wolf(k) {
-    const FUR = 0xb4b7bc
-    const LIGHT = 0xf3f1ec
-    const { head } = standing(k, { fur: FUR, belly: LIGHT, paws: LIGHT })
-    k.spot(head, front(0, -0.55), 0.78, 0.44, LIGHT, 1)
-    for (const side of SIDES) {
-      k.spot(head, front(side * 0.4, 0.1), 0.24, 0.24, LIGHT, 1, side * 0.4)
-      // Fluffy cheeks and chest
-      for (const [y, out] of [[0.96, 0.15], [0.83, 0.17], [0.72, 0.12]] as const) {
-        k.limb(y > 0.9 ? FUR : LIGHT, [[side * 0.38, y + 0.05, 0.14], [side * (0.47 + out * 0.3), y - 0.02, 0.12], [side * (0.49 + out * 0.65), y - 0.1, 0.1]], [0.12, 0.085, 0.01], { steps: 4, flatten: 0.8 })
-      }
-    }
-    for (const [x, y] of [[-0.12, 0.5], [0, 0.42], [0.12, 0.5]] as const) k.limb(LIGHT, [[x, y + 0.14, 0.2], [x * 0.9, y, 0.31], [x * 0.7, y - 0.1, 0.3]], [0.1, 0.07, 0.01], { steps: 4 })
-    for (const x of [-0.07, 0.05]) k.limb(FUR, [[x * 0.5, 1.4, 0.26], [x, 1.52, 0.27]], [0.06, 0.008], { steps: 3, sides: 6 })
-    eyes(k, head, { iris: 0xe0962c, y: -0.02, size: 1.02 })
-    blush(k, head)
-    dogMuzzle(k, LIGHT)
-    pointedEars(k, FUR, 0xe9d9d6, 1.05)
-    const tail: Vec[] = [[0, 0.56, -0.5], [0.16, 0.58, -0.7], [0.34, 0.78, -0.82], [0.38, 1.1, -0.74]]
-    k.limb(FUR, tail, [0.08, 0.17, 0.19, 0.02], { steps: 12 })
-    k.limb(LIGHT, tail, [0.085, 0.175, 0.2, 0.025], { part: [0.66, 1], steps: 6 })
-  },
-
-  white_tiger(k) {
-    const FUR = 0xf6f6f4
-    const DARK = 0x3f4452
-    const { head, trunk } = standing(k, { fur: FUR, belly: WHITE, paws: WHITE })
-    stripes(k, head, trunk, DARK, 0.085)
-    for (const side of SIDES) {
-      k.stripe(head, [front(side * 0.3, 0.3), front(side * 0.46, 0.34), front(side * 0.6, 0.26)], 0.07, DARK, 2)
-      for (const z of [0.1, -0.4]) for (const y of [0.22, 0.34]) {
-        k.limb(DARK, [[side * 0.262, y + 0.015, z + 0.05], [side * 0.266, y, z - 0.05]], [0.02, 0.012], { steps: 2, sides: 5 }).userData.noInk = true
-      }
-    }
-    eyes(k, head, { iris: 0x3f9be0 })
-    k.oval(WHITE, [0, 0.87, 0.57], [0.17, 0.1, 0.08], 14).userData.noInk = true
-    const muzzle = new Blob([0, 0.87, 0.57], [0.17, 0.1, 0.08])
-    k.spot(muzzle, front(0, 0.62), 0.34, 0.26, 0xf08f96, 2)
-    for (const side of SIDES) k.stripe(muzzle, [front(0, 0.3), front(side * 0.15, -0.2), front(side * 0.55, 0)], 0.12, INK, 2)
-    blush(k, head, 0xf9c3bd)
-    roundEars(k, FUR, 0xf3c5c2, 0.165, DARK)
-    k.limb(FUR, TAIL, [0.08, 0.075, 0.08, 0.08])
-    for (const part of [[0.22, 0.32], [0.42, 0.52], [0.62, 0.72]] as const) k.limb(DARK, TAIL, [0.088, 0.083, 0.088, 0.088], { part, steps: 2 })
-    k.limb(DARK, TAIL, [0.09, 0.086, 0.09, 0.09], { part: [0.84, 1], steps: 3 })
-    k.oval(DARK, [0.36, 1.1, -0.7], [0.09, 0.09, 0.09], 10)
   },
 
   star_cat(k) {
@@ -407,10 +329,12 @@ const ANIMALS: Record<string, (k: AnimalKit) => void> = {
   },
 }
 
-export const ANIMAL_MODEL_IDS = Object.keys(ANIMALS)
+export const ANIMAL_MODEL_IDS = [...Object.keys(DRAWN_ANIMALS), ...Object.keys(CLAY_ANIMALS)]
 
 export function createAnimal(animalId: string): THREE.Mesh {
+  const clay = CLAY_ANIMALS[animalId]
+  if (clay) return sculpt(animalId, clay)
   const kit = new AnimalKit()
-  ANIMALS[animalId]!(kit)
+  DRAWN_ANIMALS[animalId]!(kit)
   return bakeDetailed(kit.group, 0.015)
 }

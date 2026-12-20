@@ -24,7 +24,7 @@ const eggShape = (egg: EggRow, size = '') =>
     egg.source_building && h('span', { class: 'egg-mark' }, buildingDef(egg.source_building).icon))
 
 function picture(animal: AnimalDef, className = ''): HTMLElement {
-  const src = animalPicture(animal.id)
+  const src = animalPicture(animal.id, true)
   return src
     ? h('img', { class: `animal-pic ${className}`, src, alt: '' })
     : h('span', { class: `animal-pic ${className}`, 'aria-hidden': 'true' }, '🐾')

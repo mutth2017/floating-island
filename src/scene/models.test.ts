@@ -43,8 +43,8 @@ describe('animal models', () => {
       const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3())
       expect(size.y, id).toBeGreaterThan(1.1)
       expect(size.y, id).toBeLessThan(2.1)
-      const triangles = mesh.geometry.getAttribute('position').count / 3
-      expect(triangles, id).toBeLessThan(9000)
+      const triangles = (mesh.geometry.index ?? mesh.geometry.getAttribute('position')).count / 3
+      expect(triangles, id).toBeLessThan(25000)
       return `${triangles}:${size.toArray().map(n => n.toFixed(2))}`
     })
     expect(new Set(shapes).size).toBe(ANIMALS.length)
