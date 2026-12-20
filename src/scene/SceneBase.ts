@@ -5,6 +5,8 @@ import { Burst } from './particles'
 const FOV = 35
 const TAP_SLOP_PX = 8
 const POP_SECONDS = 0.6
+const TILT_PER_PX = 0.006
+const LOW_VIEW_DROP = 3.2
 
 /** What the screens may ask of the 3D view. Phase 1 and phase 2 each have their own. */
 export interface GameScene {
@@ -30,7 +32,11 @@ export abstract class SceneBase {
   protected isDragging = false
   protected readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   private readonly resizeObserver: ResizeObserver
+  /** Lowest and highest camera angle in radians. Without it, dragging only turns the island. */
+  protected readonly tiltRange: readonly [number, number] | null = null
+  private elevation: number
   private lastPointerX = 0
+  private lastPointerY = 0
   private dragDistance = 0
   private animId = 0
   private lastTime = 0
@@ -43,6 +49,7 @@ export abstract class SceneBase {
     private readonly viewRadius: number,
     private readonly cameraDirection: THREE.Vector3,
   ) {
+    this.elevation = this.startElevation()
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.scene.background = new THREE.Color(0x87c8ea)
@@ -111,12 +118,31 @@ export abstract class SceneBase {
     if (clientWidth === 0 || clientHeight === 0) return
     this.renderer.setSize(clientWidth, clientHeight, false)
     this.camera.aspect = clientWidth / clientHeight
-    const halfHeight = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
-    const distance = this.viewRadius / (halfHeight * Math.min(1, this.camera.aspect))
-    this.camera.position.copy(this.cameraDirection).setLength(distance)
-    this.camera.lookAt(0, 0, 0)
+    this.aimCamera()
     this.camera.updateProjectionMatrix()
     this.renderer.render(this.scene, this.camera)
+  }
+
+  private startElevation(): number {
+    return Math.atan2(this.cameraDirection.y, Math.hypot(this.cameraDirection.x, this.cameraDirection.z))
+  }
+
+  /** Back to the usual height, so that what happens on the island can be seen. */
+  protected resetTilt(): void {
+    this.elevation = this.startElevation()
+    this.aimCamera()
+  }
+
+  protected aimCamera(): void {
+    const halfHeight = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+    const distance = this.viewRadius / (halfHeight * Math.min(1, this.camera.aspect))
+    const start = this.startElevation()
+    const { x, z } = this.cameraDirection
+    // Looks further down at low angles, where the rock below the grass comes into view
+    const target = -LOW_VIEW_DROP * Math.max(0, start - this.elevation)
+    this.camera.position.set(x, 0, z).setLength(Math.cos(this.elevation) * distance)
+    this.camera.position.y = Math.sin(this.elevation) * distance + target
+    this.camera.lookAt(0, target, 0)
   }
 
   private _tick(time: number): void {
@@ -146,6 +172,7 @@ export abstract class SceneBase {
     canvas.addEventListener('pointerdown', (e) => {
       this.isDragging = true
       this.lastPointerX = e.clientX
+      this.lastPointerY = e.clientY
       this.dragDistance = 0
     })
     canvas.addEventListener('pointermove', (e) => {
@@ -154,6 +181,13 @@ export abstract class SceneBase {
       this.dragDistance += Math.abs(dx)
       this.islandGroup.rotation.y += dx * 0.008
       this.lastPointerX = e.clientX
+      if (!this.tiltRange) return
+      const dy = e.clientY - this.lastPointerY
+      this.lastPointerY = e.clientY
+      this.dragDistance += Math.abs(dy)
+      // Pulling down turns the top of the island towards the player
+      this.elevation = THREE.MathUtils.clamp(this.elevation + dy * TILT_PER_PX, ...this.tiltRange)
+      this.aimCamera()
     })
     const stopDrag = () => { this.isDragging = false }
     canvas.addEventListener('pointerup', (e) => {

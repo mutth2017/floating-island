@@ -49,19 +49,20 @@ interface Walker {
 export class TownScene extends SceneBase implements GameScene {
   onBuildingTap?: (buildingId: string) => void
 
+  protected override readonly tiltRange = [THREE.MathUtils.degToRad(-18), THREE.MathUtils.degToRad(82)] as const
   private readonly plots = new Map<string, Plot>()
   private readonly decorations = new Map<string, THREE.Object3D>()
   private readonly walkers = new Map<string, Walker>()
   private readonly waterfalls = createWaterfalls(ISLAND_RADIUS)
-  private readonly clouds = createClouds(CAMERA_DIRECTION)
+  private readonly clouds = createClouds()
+  private readonly land = createTownIsland(ISLAND_RADIUS, PATH_RADIUS)
   private time = 0
 
   constructor(canvas: HTMLCanvasElement) {
     super(canvas, ISLAND_RADIUS + 0.45, CAMERA_DIRECTION)
     this.setUpShadows()
-    const land = createTownIsland(ISLAND_RADIUS, PATH_RADIUS)
-    land.position.y = this.waterfalls.object.position.y = GROUND_Y
-    this.islandGroup.add(land, this.waterfalls.object)
+    this.land.position.y = this.waterfalls.object.position.y = GROUND_Y
+    this.islandGroup.add(this.land, this.waterfalls.object)
     this.scene.background = createSkyTexture()
     this.scene.add(this.clouds.object)
     const hitGeometry = new THREE.BoxGeometry(3.5, 2.2, 3)
@@ -132,6 +133,7 @@ export class TownScene extends SceneBase implements GameScene {
   showDecoration(itemId: string): void {
     const object = this.decorations.get(itemId)
     if (!object) return
+    this.resetTilt()
     this.faceFront(object)
     this.pop(object)
     this.burst(object.position, 24, 3)
@@ -141,6 +143,7 @@ export class TownScene extends SceneBase implements GameScene {
   makeCatHappy(): void {
     const walker = this.walkers.get('orange_cat') ?? [...this.walkers.values()][0]
     if (!walker) return
+    this.resetTilt()
     this.faceFront(walker.object)
     walker.happyLeft = HAPPY_SECONDS
     this.burst(walker.object.position, 16, 2.6, [0xf472b6, 0xfb7185, 0xfda4af])
@@ -149,6 +152,7 @@ export class TownScene extends SceneBase implements GameScene {
   celebrateUpgrade(buildingId = 'library'): void {
     const plot = this.plots.get(buildingId)
     if (!plot) return
+    this.resetTilt()
     this.islandGroup.rotation.y = 0
     this.pop(plot.object)
     this.burst(plot.object.position.clone().setY(1.6), 120, 6)
@@ -179,9 +183,16 @@ export class TownScene extends SceneBase implements GameScene {
     }
   }
 
+  protected override aimCamera(): void {
+    super.aimCamera()
+    this.clouds.follow(this.camera)
+  }
+
   protected handleTap(raycaster: THREE.Raycaster): void {
-    const hit = raycaster.intersectObjects([...this.plots.values()].map(p => p.hit))[0]
-    if (hit) this.onBuildingTap?.(hit.object.userData.buildingId as string)
+    // The land is in the list so that a tap on the rock does not reach a building behind it
+    const hit = raycaster.intersectObjects([this.land, ...[...this.plots.values()].map(p => p.hit)])[0]
+    const buildingId = hit?.object.userData.buildingId as string | undefined
+    if (buildingId) this.onBuildingTap?.(buildingId)
   }
 
   /** Sun from the upper left. Only this scene has shadows; the phase 1 island stays as it was. */

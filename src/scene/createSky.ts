@@ -31,12 +31,11 @@ const CLOUDS: readonly { x: number; y: number; behind: number; size: number; swa
 ]
 
 /**
- * Clouds around the island. They face the camera, so they stay put while the island turns.
+ * Clouds around the island. They keep their place on screen while the player looks around.
  * `drift` takes the time in seconds.
  */
-export function createClouds(cameraDirection: THREE.Vector3): { object: THREE.Group; drift(time: number): void } {
+export function createClouds(): { object: THREE.Group; drift(time: number): void; follow(camera: THREE.Camera): void } {
   const object = new THREE.Group()
-  object.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(cameraDirection, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)))
   const material = new THREE.MeshBasicMaterial({ vertexColors: true })
   const clouds = CLOUDS.map(({ x, y, behind, size }, i) => {
     const cloud = new THREE.Mesh(puffs(i, y < 0), material)
@@ -47,6 +46,11 @@ export function createClouds(cameraDirection: THREE.Vector3): { object: THREE.Gr
   })
   return {
     object,
+    follow(camera) {
+      object.quaternion.copy(camera.quaternion)
+      // Straight ahead of the camera, as far away as the middle of the island
+      object.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), camera.position.length())
+    },
     drift(time) {
       clouds.forEach((cloud, i) => { cloud.position.x = CLOUDS[i]!.x + Math.sin(time * 0.06 + i) * CLOUDS[i]!.sway })
     },
