@@ -6,7 +6,8 @@ import { createAnimal } from './createAnimal'
 import { createBuilding } from './createBuilding'
 import { createDecoration } from './createDecoration'
 import { createPlot } from './createPlot'
-import { Kit } from './kit'
+import { createClouds, createSkyTexture } from './createSky'
+import { createTownIsland, createWaterfalls } from './createTownIsland'
 import { SceneBase, type GameScene } from './SceneBase'
 
 const GROUND_Y = 0.3
@@ -17,7 +18,8 @@ const RING_SLOTS = 7
 const PATH_RADIUS = 3.35
 const WALK_SPEED = 0.16
 const HAPPY_SECONDS = 2.4
-const ANIMAL_SCALE = 1.1
+const ANIMAL_SCALE = 1.25
+const CAMERA_DIRECTION = new THREE.Vector3(0, 12, 10)
 
 /** Slot 0 is the centre. Slots 1 to 7 go round from the front left, so no plot stands right in front of the centre. */
 export function slotPosition(slot: number): THREE.Vector3 {
@@ -50,14 +52,18 @@ export class TownScene extends SceneBase implements GameScene {
   private readonly plots = new Map<string, Plot>()
   private readonly decorations = new Map<string, THREE.Object3D>()
   private readonly walkers = new Map<string, Walker>()
+  private readonly waterfalls = createWaterfalls(ISLAND_RADIUS)
+  private readonly clouds = createClouds(CAMERA_DIRECTION)
   private time = 0
 
   constructor(canvas: HTMLCanvasElement) {
-    super(canvas, ISLAND_RADIUS + 0.3, new THREE.Vector3(0, 12, 10))
+    super(canvas, ISLAND_RADIUS + 0.45, CAMERA_DIRECTION)
     this.setUpShadows()
-    const ground = createGround()
-    ground.receiveShadow = true
-    this.islandGroup.add(ground)
+    const land = createTownIsland(ISLAND_RADIUS, PATH_RADIUS)
+    land.position.y = this.waterfalls.object.position.y = GROUND_Y
+    this.islandGroup.add(land, this.waterfalls.object)
+    this.scene.background = createSkyTexture()
+    this.scene.add(this.clouds.object)
     const hitGeometry = new THREE.BoxGeometry(3.5, 2.2, 3)
     for (const b of BUILDINGS) {
       const hit = new THREE.Mesh(hitGeometry)
@@ -149,8 +155,12 @@ export class TownScene extends SceneBase implements GameScene {
   }
 
   protected animate(dt: number): void {
-    // Reduced motion keeps the animals still.
-    if (!this.reducedMotion) this.time += dt
+    // Reduced motion keeps animals, water and clouds still.
+    if (!this.reducedMotion) {
+      this.time += dt
+      this.waterfalls.flow(dt)
+      this.clouds.drift(this.time)
+    }
     for (const walker of this.walkers.values()) {
       const { object } = walker
       if (walker.happyLeft > 0) {
@@ -195,18 +205,4 @@ export class TownScene extends SceneBase implements GameScene {
     this.islandGroup.add(object)
     return object
   }
-}
-
-function createGround(): THREE.Mesh {
-  const k = new Kit()
-  const r = ISLAND_RADIUS
-  k.tube(0x8dbd4c, r, r * 0.97, 0.6, 0, GROUND_Y - 0.6, 0, 14)
-  k.tube(0x9b6b3a, r * 0.97, r * 0.84, 1.4, 0, -1.7, 0, 14)
-  k.tube(0x706050, r * 0.84, r * 0.6, 1.9, 0, -3.6, 0, 14)
-  k.cone(0x504030, r * 0.6, 2.6, 0, -6.2, 0, 9).rotation.x = Math.PI
-  // The path the animals walk on
-  const path = new THREE.RingGeometry(PATH_RADIUS - 0.45, PATH_RADIUS + 0.45, 28)
-  path.rotateX(-Math.PI / 2)
-  k.add(path, 0xe6cf9c, 0, GROUND_Y + 0.02, 0)
-  return bake(k.group)
 }

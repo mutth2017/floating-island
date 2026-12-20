@@ -4,6 +4,7 @@ import { ANIMALS } from '../data/animals'
 import { BUILDINGS } from '../data/buildings'
 import { ANIMAL_MODEL_IDS, createAnimal } from './createAnimal'
 import { createBuilding } from './createBuilding'
+import { createTownIsland } from './createTownIsland'
 
 const LEVELS = [1, 2, 3] as const
 
@@ -47,5 +48,23 @@ describe('animal models', () => {
       return `${triangles}:${size.toArray().map(n => n.toFixed(2))}`
     })
     expect(new Set(shapes).size).toBe(ANIMALS.length)
+  })
+})
+
+describe('town island', () => {
+  const [top, cliffs, scenery] = createTownIsland(8.2, 3.35).children as THREE.Mesh[]
+
+  it('keeps the rock below the grass', () => {
+    expect(new THREE.Box3().setFromObject(cliffs!).max.y).toBeLessThan(0.06)
+  })
+
+  it('keeps the walking path free of trees and lamps', () => {
+    const p = scenery!.geometry.getAttribute('position')
+    for (let i = 0; i < p.count; i++) expect(Math.hypot(p.getX(i), p.getZ(i))).toBeGreaterThan(4)
+  })
+
+  it('stays light enough for a phone', () => {
+    const triangles = [top, cliffs, scenery].reduce((sum, m) => sum + m!.geometry.getAttribute('position').count / 3, 0)
+    expect(triangles).toBeLessThan(40000)
   })
 })
