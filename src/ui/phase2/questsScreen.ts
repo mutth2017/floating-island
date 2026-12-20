@@ -13,6 +13,7 @@ import { h, openSheet, progressBar, toast } from '../dom'
 import { errorText } from '../messages'
 import { bookCard, rewardText } from '../questScreen'
 import { isFinished, openSubmitSheet } from '../submitSheet'
+import { buildingPicture } from './buildingPicture'
 import { createCardInputs, FACT_NAMES } from './evidenceFields'
 import { chineseTopicNote, openQuestSubmitSheet } from './questSubmitSheet'
 
@@ -38,14 +39,14 @@ export function renderTownQuests(ctx: AppContext): HTMLElement {
       progressBar(state.questCoinsToday, ECONOMY.dailyCoinCap, 'เหรียญเควสต์วันนี้'),
       h('p', { class: 'hint' }, `EXP ${state.exp}`)),
 
-    state.picks.length > 0 && h('ul', { class: 'list' }, ...state.picks.map(p => pickCard(ctx, p))),
+    state.picks.length > 0 && h('ul', { class: 'list picks' }, ...state.picks.map(p => pickCard(ctx, p))),
 
     h('section', {},
       h('h2', {}, canSelectQuest(used) ? `เลือกเควสต์ (ได้อีก ${max - used} รวมทุกอาคาร)` : `วันนี้เลือกครบ ${max} เควสต์แล้ว`),
       h('div', { class: 'building-tabs', role: 'group', 'aria-label': 'อาคาร' }, ...built.map(b => h('button', {
         class: 'building-tab', type: 'button', 'aria-pressed': String(b.id === selected),
         onclick: () => { selected = b.id; ctx.go('quests') },
-      }, h('span', { 'aria-hidden': 'true' }, b.icon), b.name))),
+      }, buildingPicture(ctx, b.id), b.name))),
       h('ul', { class: 'list' }, ...quests.map(def => questCard(ctx, def, canSelectQuest(used))))),
 
     building.uses === 'books' && bookSection(ctx),
@@ -60,9 +61,10 @@ function questCard(ctx: AppContext, def: QuestDef, placesLeft: boolean): HTMLEle
   const note = block ? blockText(ctx, def, block)
     : reward.areaForgotten ? `${rewardText(reward.coins)} (กลับมาแล้ว +20%)` : rewardText(reward.coins)
   return h('li', { class: 'card item' },
+    buildingPicture(ctx, def.area),
     h('div', { class: 'grow' }, h('strong', {}, def.title), h('p', { class: 'hint' }, note)),
     h('button', {
-      class: 'btn', type: 'button', disabled: block !== null || (!def.bonus && !placesLeft), 'aria-label': `เลือก ${def.title}`,
+      class: 'btn primary', type: 'button', disabled: block !== null || (!def.bonus && !placesLeft), 'aria-label': `เลือก ${def.title}`,
       onclick: () => ctx.act(() => ctx.game.pickQuest(def.id, new Date())),
     }, 'เลือก'))
 }
@@ -79,11 +81,10 @@ function blockText(ctx: AppContext, def: QuestDef, block: NonNullable<ReturnType
 
 function pickCard(ctx: AppContext, pick: DailyPick): HTMLElement {
   const def = questDef(pick.questId)
-  const { icon } = buildingDef(def.area)
   const done = ctx.state.quests.find(q => q.id === pick.doneQuestRowId)
   if (done) {
     return h('li', { class: 'card item done' },
-      h('span', { class: 'item-icon', 'aria-hidden': 'true' }, icon),
+      buildingPicture(ctx, def.area),
       h('div', { class: 'grow' },
         h('strong', {}, def.title), h('p', { class: 'hint' }, `${done.evidence_value} · ได้ ${done.coins} เหรียญ`)),
       h('span', { class: 'check', role: 'img', 'aria-label': 'ทำแล้ว' }, '✓'))
@@ -95,8 +96,11 @@ function pickCard(ctx: AppContext, pick: DailyPick): HTMLElement {
     openBookSheet(ctx, undefined, def.area)
   }
   return h('li', { class: 'card active' },
-    h('strong', {}, `${icon} ${def.title}`),
-    h('p', { class: 'hint' }, rewardText(previewReward(ctx.state, def).coins)),
+    h('div', { class: 'item' },
+      buildingPicture(ctx, def.area),
+      h('div', { class: 'grow' },
+        h('strong', {}, def.title),
+        h('p', { class: 'hint' }, rewardText(previewReward(ctx.state, def).coins)))),
     h('div', { class: 'row actions' },
       h('button', {
         class: 'btn quiet', type: 'button', 'aria-label': `เอา ${def.title} ออก`,

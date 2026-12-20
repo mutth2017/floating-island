@@ -3,7 +3,7 @@ import type { AppContext } from './context'
 import { openBoxSheet } from './boxSheet'
 import { h, progressBar } from './dom'
 
-const DAY_NAMES = [
+export const DAY_NAMES = [
   ['จ', 'จันทร์'], ['อ', 'อังคาร'], ['พ', 'พุธ'], ['พฤ', 'พฤหัสบดี'],
   ['ศ', 'ศุกร์'], ['ส', 'เสาร์'], ['อา', 'อาทิตย์'],
 ] as const
@@ -43,15 +43,19 @@ export function renderWeek(ctx: AppContext): HTMLElement {
         ? `ถึงเป้าแล้ว ได้ ${ECONOMY.weeklyRewardCoins} เหรียญกับกล่อง 1 กล่องเรียบร้อย`
         : `ครบเป้าได้ ${ECONOMY.weeklyRewardCoins} เหรียญ กับกล่องรางวัล 1 กล่อง`)),
 
-    isSunday && h('section', { class: 'card done' },
-      h('h2', {}, 'สรุปสัปดาห์'),
-      week.questDays === 0
-        ? h('p', {}, 'สัปดาห์นี้ได้พักเต็มที่ สัปดาห์ใหม่เริ่มพรุ่งนี้ครับ')
-        : h('dl', { class: 'stats' },
-            stat('อ่าน', week.pages, 'หน้า'),
-            stat('ทำเควสต์', week.questDays, 'วัน'),
-            stat('ได้', week.coins, 'เหรียญ'))),
+    isSunday && sundaySummary(week),
   )
+}
+
+export function sundaySummary(week: AppContext['state']['weekSummary']): HTMLElement {
+  return h('section', { class: 'card done' },
+    h('h2', {}, 'สรุปสัปดาห์'),
+    week.questDays === 0
+      ? h('p', {}, 'สัปดาห์นี้ได้พักเต็มที่ สัปดาห์ใหม่เริ่มพรุ่งนี้ครับ')
+      : h('dl', { class: 'stats' },
+          stat('อ่าน', week.pages, 'หน้า'),
+          stat('ทำเควสต์', week.questDays, 'วัน'),
+          stat('ได้', week.coins, 'เหรียญ')))
 }
 
 function stat(label: string, value: number, unit: string): HTMLElement {

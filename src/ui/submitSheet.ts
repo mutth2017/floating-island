@@ -101,6 +101,7 @@ export function showSuccess(ctx: AppContext, result: SubmitResult): void {
   const sheet = openSheet('ส่งสำเร็จ')
   const bar = progressBar(reward.capUsedBefore, ECONOMY.dailyCoinCap, 'เหรียญเควสต์วันนี้')
   sheet.body.append(h('div', { class: 'success' },
+    ctx.cheer?.(),
     h('p', { class: 'coin-float' }, reward.coins > 0 ? `+${reward.coins} 🪙` : 'ทำได้แล้ว!'),
     h('p', { class: 'praise' }, bookBefore && bookAfter
       ? getPraise({

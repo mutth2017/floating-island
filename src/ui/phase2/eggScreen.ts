@@ -34,13 +34,13 @@ export function renderEggs(ctx: AppContext): HTMLElement {
   const eggs = unopenedEggs(ctx.state)
   return h('div', { class: 'screen-inner' },
     h('h1', {}, 'ไข่และสัตว์'),
-    h('section', {},
-      h('h2', {}, `ไข่ที่มี ${eggs.length} ใบ`),
+    h('section', { class: 'hatchery' },
+      h('h2', {}, eggs.length === 0 ? 'ยังไม่มีไข่' : `พร้อมฟัก ${eggs.length} ใบ`),
       eggs.length === 0
-        ? h('p', { class: 'empty' }, 'ยังไม่มีไข่ ทำเควสต์ในอาคารเดิมครบ 10 วัน ได้ไข่ 1 ใบครับ')
-        : h('div', { class: 'egg-row' }, ...eggs.map(egg => h('button', {
+        ? h('p', {}, 'ทำเควสต์ในอาคารเดิมครบ 10 วัน ได้ไข่ 1 ใบครับ')
+        : h('div', { class: eggs.length === 1 ? 'egg-row single' : 'egg-row' }, ...eggs.map(egg => h('button', {
             class: 'egg-btn', type: 'button', 'aria-label': `ฟัก${eggName(egg)}`, onclick: () => openHatchSheet(ctx, egg),
-          }, eggShape(egg), eggName(egg))))),
+          }, eggShape(egg, eggs.length === 1 ? 'big' : ''), eggName(egg), h('span', { class: 'btn primary' }, 'ฟักไข่'))))),
     h('section', { class: 'card egg-progress' },
       h('h2', {}, 'ไข่ใบถัดไป'),
       progressRow('🥚 ไข่ทอง', goldenEggProgress(ctx.state), 'เป้าสัปดาห์'),
@@ -79,7 +79,7 @@ function oddsSection(ctx: AppContext): HTMLElement {
 function collectionSection(ctx: AppContext): HTMLElement {
   const owned = ctx.state.phase2!.animals
   const companion = companionId(ctx.state)
-  return h('section', {},
+  return h('section', { class: 'album' },
     h('h2', {}, `สมุดสะสม ${owned.length}/${ANIMALS.length}`),
     h('div', { class: 'animal-grid' }, ...ANIMALS.map(animal => {
       const mine = owned.find(a => a.animal_id === animal.id)
@@ -88,7 +88,7 @@ function collectionSection(ctx: AppContext): HTMLElement {
           rankBadge(animal.rank), picture(animal, 'shadow'), h('strong', {}, '???'))
       }
       return h('button', {
-        class: animal.id === companion ? 'animal-card walking' : 'animal-card', type: 'button',
+        class: `animal-card card-${animal.rank}${animal.id === companion ? ' walking' : ''}`, type: 'button',
         onclick: () => openAnimalSheet(ctx, animal),
       }, rankBadge(animal.rank), picture(animal), h('strong', {}, animal.name), hearts(mine.affection),
         animal.id === companion && h('small', {}, 'กำลังพาเดิน'))

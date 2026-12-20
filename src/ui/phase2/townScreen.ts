@@ -8,6 +8,8 @@ import type { AppContext } from '../context'
 import { h, openSheet, progressBar, toast } from '../dom'
 import { openQuizSheet } from '../quizSheet'
 import { itemCard } from '../shopScreen'
+import { buildingPicture } from './buildingPicture'
+import { icon } from './icons'
 import { openTierSheet, TIER_NAMES } from './tierSheet'
 
 export function renderTown(ctx: AppContext): HTMLElement {
@@ -19,11 +21,11 @@ export function renderTown(ctx: AppContext): HTMLElement {
       h('div', { class: 'row' },
         h('h2', {}, `อาคาร ${built.length}/${BUILDINGS.length}`),
         h('button', { class: 'btn', type: 'button', onclick: () => openTierSheet(ctx) }, 'จัดระดับ')),
-      h('ul', { class: 'list' }, ...built.map(b => builtCard(ctx, b)))),
+      h('ul', { class: 'town-grid' }, ...built.map(b => builtCard(ctx, b)))),
     plots.length > 0 && h('section', {},
       h('h2', {}, 'แปลงว่าง'),
       h('p', { class: 'hint' }, freeText(ctx)),
-      h('ul', { class: 'list' }, ...plots.map(b => plotCard(ctx, b)))),
+      h('ul', { class: 'town-grid' }, ...plots.map(b => plotCard(ctx, b)))),
     h('section', {},
       h('h2', {}, 'ของใช้และของตกแต่ง'),
       h('ul', { class: 'list' }, ...SHOP_ITEMS.map(item => itemCard(ctx, item)))),
@@ -38,35 +40,37 @@ function freeText(ctx: AppContext): string {
 function builtCard(ctx: AppContext, b: BuildingDef): HTMLElement {
   const row = buildingRow(ctx.state, b.id)!
   const plan = upgradePlan(ctx.state, b.id)
-  const status = !plan ? 'สวยที่สุดแล้ว'
-    : plan.canUpgrade ? 'อัปเกรดได้แล้ว!'
-    : `ทำไปแล้ว ${plan.questDays}/${plan.questDaysRequired} วัน`
-  return h('li', { class: plan?.canUpgrade ? 'card item active' : 'card item' },
-    h('span', { class: 'item-icon', 'aria-hidden': 'true' }, b.icon),
-    h('div', { class: 'grow' },
-      h('strong', {}, `${b.name} เลเวล ${row.level}`),
-      h('p', { class: 'hint' }, `${status} · ${TIER_NAMES[tierOf(ctx.state, b.id)]}`)),
-    h('button', { class: 'btn', type: 'button', 'aria-label': `ดู${b.name}`, onclick: () => openBuildingSheet(ctx, b.id) }, 'ดู'))
+  return h('li', { class: plan?.canUpgrade ? 'card town-card active' : 'card town-card' },
+    buildingPicture(ctx, b.id, 'wide'),
+    h('strong', {}, `${b.name} Lv.${row.level}`),
+    h('span', { class: `tier tier-${tierOf(ctx.state, b.id)}` }, TIER_NAMES[tierOf(ctx.state, b.id)]),
+    plan
+      ? progressBar(Math.min(plan.questDays, plan.questDaysRequired), plan.questDaysRequired, 'วันที่ทำเควสต์')
+      : h('p', { class: 'hint' }, 'สวยที่สุดแล้ว'),
+    plan && h('p', { class: 'hint' }, plan.canUpgrade ? 'อัปเกรดได้แล้ว!' : `ทำไปแล้ว ${plan.questDays}/${plan.questDaysRequired} วัน`),
+    h('button', {
+      class: plan?.canUpgrade ? 'btn primary' : 'btn', type: 'button', 'aria-label': `${plan?.canUpgrade ? 'อัปเกรด' : 'ดู'}${b.name}`,
+      onclick: () => openBuildingSheet(ctx, b.id),
+    }, ...(plan?.canUpgrade ? ['อัปเกรด ', icon('coin'), String(plan.price)] : ['ดู'])))
 }
 
 function plotCard(ctx: AppContext, b: BuildingDef): HTMLElement {
   const quote = buildQuote(ctx.state, b.id)!
-  return h('li', { class: 'card item' },
-    h('span', { class: 'item-icon', 'aria-hidden': 'true' }, b.icon),
-    h('div', { class: 'grow' },
-      h('strong', {}, b.name),
-      h('p', { class: 'hint' }, quote.coinsMissing > 0 ? `${b.about} · ขาดอีก ${quote.coinsMissing} เหรียญ` : b.about)),
+  return h('li', { class: 'card town-card blueprint' },
+    buildingPicture(ctx, b.id, 'wide'),
+    h('strong', {}, b.name),
+    h('p', { class: 'hint' }, quote.coinsMissing > 0 ? `${b.about} · ขาดอีก ${quote.coinsMissing} เหรียญ` : b.about),
     h('button', {
-      class: 'btn', type: 'button', disabled: !quote.canBuild, 'aria-label': `สร้าง${b.name}`,
+      class: 'btn primary', type: 'button', disabled: !quote.canBuild, 'aria-label': `สร้าง${b.name}`,
       onclick: () => openBuildingSheet(ctx, b.id),
-    }, quote.price === 0 ? 'ฟรี' : `${quote.price} 🪙`))
+    }, ...(quote.price === 0 ? ['สร้างฟรี'] : ['สร้าง ', icon('coin'), String(quote.price)])))
 }
 
 /** Build, inspect or upgrade one building. */
 export function openBuildingSheet(ctx: AppContext, buildingId: string): void {
   const b = buildingDef(buildingId)
   const row = buildingRow(ctx.state, buildingId)
-  const sheet = openSheet(row ? `${b.icon} ${b.name} เลเวล ${row.level}` : `${b.icon} สร้าง${b.name}`)
+  const sheet = openSheet(row ? `${b.name} เลเวล ${row.level}` : `สร้าง${b.name}`)
 
   const act = (action: () => Promise<void>, message: string) => async (event: Event) => {
     const button = event.currentTarget as HTMLButtonElement
@@ -81,6 +85,7 @@ export function openBuildingSheet(ctx: AppContext, buildingId: string): void {
     toast(message)
   }
 
+  sheet.body.append(h('div', { class: row ? 'sheet-pic' : 'sheet-pic blueprint' }, buildingPicture(ctx, buildingId, 'wide')))
   if (!row) {
     const quote = buildQuote(ctx.state, buildingId)!
     sheet.body.append(h('div', { class: 'form' },

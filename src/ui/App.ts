@@ -33,13 +33,15 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
   const coins = h('div', { class: 'coins' })
   const settingsButton = h('button', {
     class: 'icon-btn', type: 'button', 'aria-label': 'ตั้งค่า', onclick: () => openSettings(ctx),
-  }, '⚙️')
+  }, phase2?.gearIcon ?? '⚙️')
+  const title = phase2 && h('div', { class: 'sign', 'aria-hidden': 'true' })
+  const home = phase2 && h('div', { class: 'home' })
   const bubble = h('div', { class: 'cat-bubble' })
   const screen = h('main', { class: 'screen', hidden: true })
   const nav = h('nav', { class: 'tabs', 'aria-label': 'เมนูหลัก', style: phase2 && `grid-template-columns: repeat(${tabs.length}, 1fr)` }, ...tabs.map(t =>
     h('button', { type: 'button', 'data-tab': t.id, onclick: () => ctx.go(t.id) },
       h('span', { class: 'tab-icon', 'aria-hidden': 'true' }, t.icon), t.label)))
-  root.append(canvas, h('header', { class: 'top' }, coins, settingsButton), bubble, screen, nav)
+  root.append(canvas, h('header', { class: 'top' }, coins, title, settingsButton), bubble, ...(home ? [home] : []), screen, nav)
 
   let scene: GameScene | null = null
   try {
@@ -54,9 +56,18 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
 
   const draw = () => {
     const { state } = ctx
-    coins.textContent = `🪙 ${state.balance.toLocaleString('th-TH')}`
+    const balance = state.balance.toLocaleString('th-TH')
+    if (phase2) {
+      root.dataset.tab = tab
+      coins.replaceChildren(...phase2.coins(balance))
+      title!.textContent = phase2.titles[tab] ?? ''
+      home!.hidden = tab !== 'island'
+      if (tab === 'island') home!.replaceChildren(phase2.renderHome(ctx))
+    } else {
+      coins.textContent = `🪙 ${balance}`
+    }
     bubble.textContent = getGreeting(new Date(), state.quests.filter(q => q.game_day === state.gameDay).length)
-    bubble.hidden = tab !== 'island'
+    bubble.hidden = tab !== 'island' || phase2 !== null
     screen.hidden = tab === 'island'
     for (const button of nav.querySelectorAll('button')) {
       if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page')
@@ -99,6 +110,7 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
       await ctx.refresh()
       return true
     },
+    cheer: phase2 ? () => phase2.renderCheer(ctx) : undefined,
   }
 
   if (scene) scene.onBuildingTap = id => (phase2 ? phase2.onBuildingTap(ctx, id) : ctx.go('quests'))
