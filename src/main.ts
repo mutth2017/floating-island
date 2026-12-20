@@ -2,6 +2,7 @@ import './style.css'
 import { Game } from './app/game'
 import { createRepo, persistStorage } from './storage/repo'
 import { startApp } from './ui/App'
+import { setupPwa } from './ui/pwa'
 
 const root = document.querySelector<HTMLDivElement>('#app')!
 
@@ -9,6 +10,7 @@ async function boot(): Promise<void> {
   const repo = await createRepo()
   await startApp(root, new Game(repo))
   void persistStorage()
+  setupPwa(root)
 }
 
 boot().catch(error => {

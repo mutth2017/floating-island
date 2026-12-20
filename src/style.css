@@ -103,6 +103,30 @@ h2 { font-size: 1.125rem; }
   font-size: 1.125rem;
 }
 
+/* The iOS status bar shows white text over the page: darken the sky behind it. */
+#app::before {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  background: #2f6f94;
+  pointer-events: none;
+}
+
+.update-bar {
+  position: absolute;
+  z-index: 6;
+  inset: calc(var(--safe-top) + 64px) 16px auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  background: var(--card);
+}
+
 /* --- Cat speech --- */
 .cat-bubble {
   position: absolute;

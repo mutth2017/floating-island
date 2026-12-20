@@ -32,22 +32,24 @@ export interface Sheet {
 }
 
 /** Modal sheet. Closes by its button or Escape, never by a stray tap outside (typed text would be lost). */
-export function openSheet(title: string, onClose?: () => void): Sheet {
+export function openSheet(title: string): Sheet {
   const body = h('div', { class: 'sheet-body' })
   const dialog = h('dialog', { class: 'sheet', 'aria-label': title },
     h('header', { class: 'sheet-head' },
       h('h2', {}, title),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'ปิด', onclick: () => dialog.close() }, '✕'),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'ปิด', onclick: () => close() }, '✕'),
     ),
     body,
   )
-  dialog.addEventListener('close', () => {
+  // Removed at once: the browser's own close event can arrive several frames late.
+  const close = () => {
+    dialog.close()
     dialog.remove()
-    onClose?.()
-  })
+  }
+  dialog.addEventListener('close', () => dialog.remove()) // Escape or the system back gesture
   document.body.append(dialog)
   dialog.showModal()
-  return { body, close: () => dialog.close() }
+  return { body, close }
 }
 
 let toastTimer = 0
