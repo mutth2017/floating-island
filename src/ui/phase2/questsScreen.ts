@@ -133,7 +133,25 @@ function cardSection(ctx: AppContext): HTMLElement {
           h('summary', {}, card.name),
           h('div', {},
             ...CARD_FACTS.map(f => h('p', {}, h('strong', {}, `${FACT_NAMES[f]}: `), card[f])),
-            h('button', { class: 'btn quiet', type: 'button', onclick: () => openCardSheet(ctx, card) }, 'แก้ไข'))))))
+            h('div', { class: 'row actions' },
+              h('button', { class: 'btn quiet', type: 'button', 'aria-label': `ลบ ${card.name}`, onclick: () => openCardDelete(ctx, card) }, 'ลบ'),
+              h('button', { class: 'btn', type: 'button', 'aria-label': `แก้ไข ${card.name}`, onclick: () => openCardSheet(ctx, card) }, 'แก้ไข')))))))
+}
+
+function openCardDelete(ctx: AppContext, card: DrugCardRow): void {
+  const sheet = openSheet('ลบการ์ดนี้ไหม')
+  const left = ctx.state.phase2!.drugCards.length - 1
+  const need = ECONOMY_PHASE2.drugQuizMinCards
+  const remove = async () => {
+    if (!await ctx.act(() => ctx.game.deleteDrugCard(card.id))) return
+    sheet.close()
+    toast('ลบการ์ดแล้วครับ')
+  }
+  sheet.body.append(h('div', { class: 'form' },
+    h('p', {}, `การ์ด “${card.name}” จะหายไปและย้อนกลับไม่ได้ เหรียญและเควสต์ที่ทำไปแล้วยังอยู่ครบ`),
+    left < need && h('p', { class: 'note' }, `จะเหลือ ${left} ใบ ควิซจะกลับมาทำได้เมื่อมีการ์ดต่างกันครบ ${need} ใบ`),
+    h('button', { class: 'btn primary wide', type: 'button', onclick: remove }, 'ลบการ์ด'),
+    h('button', { class: 'btn quiet', type: 'button', onclick: () => sheet.close() }, 'ยกเลิก')))
 }
 
 function openCardSheet(ctx: AppContext, card?: DrugCardRow): void {

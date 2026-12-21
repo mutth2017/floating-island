@@ -66,6 +66,20 @@ describe('quests of every building', () => {
     expect(s.phase2!.buildings.find(b => b.buildingId === 'stadium')!.questDays).toHaveLength(4)
   })
 
+  it('a deleted card is gone from the quiz, the other cards and finished quests stay', async () => {
+    const { game, complete } = await setup('pharmacy')
+    for (let n = 1; n <= 5; n++) await game.saveDrugCard(CARD(n), at(1))
+    await complete('pharmacy_mid', at(2))
+    const before = await game.load(at(2))
+    await game.deleteDrugCard(before.phase2!.drugCards.find(c => c.name === 'ยา3')!.id)
+    const s = await game.load(at(2))
+    expect(s.phase2!.drugCards.map(c => c.name).sort()).toEqual(['ยา1', 'ยา2', 'ยา4', 'ยา5'])
+    expect(s.quests).toEqual(before.quests)
+    expect(s.balance).toBe(before.balance)
+    const text = JSON.stringify(drugQuiz(s, questDef('pharmacy_big'), seededRng(1)))
+    expect(text).not.toMatch(/[กขคา]3/)
+  })
+
   it('the 150 cap and the 3 places are shared by all buildings', async () => {
     const { game, complete } = await setup('stadium', 'village')
     const coins = []

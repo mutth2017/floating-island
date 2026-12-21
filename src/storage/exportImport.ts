@@ -1,3 +1,4 @@
+import { STARTER_ANIMAL_ID } from '../data/animals'
 import { PHASE2_STORES } from './db'
 import type { Phase2Rows, StorageRepo } from './repo'
 import type {
@@ -123,6 +124,38 @@ export function parseExport(json: string, playerId: string, allowPhase2 = false)
     quizAttempts: rows('quizAttempts', true),
     boxes: rows('boxes', true),
   } as unknown as ExportData
+}
+
+/** What is on this device but not in the file, so importing would remove it. */
+export interface ImportLosses {
+  quests: number
+  books: number
+  buildings: number
+  animals: number
+  eggs: number
+  drugCards: number
+}
+
+/** Reads the file and compares it with the device. Throws if the file cannot be used. Changes nothing. */
+export async function importLosses(repo: StorageRepo, json: string, playerId: string): Promise<ImportLosses> {
+  const data = parseExport(json, playerId, repo.hasPhase2Stores())
+  const missing = (here: readonly { id: string }[], inFile: readonly { id: string }[] = []) => {
+    const ids = new Set(inFile.map(row => row.id))
+    return here.filter(row => !ids.has(row.id)).length
+  }
+  const [quests, books, buildings] = await Promise.all([
+    repo.getQuestsForPlayer(playerId), repo.getBooks(playerId), repo.getBuildings(playerId),
+  ])
+  const phase2 = repo.hasPhase2Stores() ? await repo.getPhase2(playerId) : null
+  return {
+    quests: missing(quests, data.quests),
+    books: missing(books, data.books),
+    buildings: missing(buildings, data.buildings),
+    // The game gives the first animal again after any import.
+    animals: missing(phase2?.animals.filter(a => a.animal_id !== STARTER_ANIMAL_ID) ?? [], data.animals),
+    eggs: missing(phase2?.eggs.filter(e => e.opened_at === null) ?? [], data.eggs),
+    drugCards: missing(phase2?.drugCards ?? [], data.drugCards),
+  }
 }
 
 /**

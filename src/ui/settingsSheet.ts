@@ -1,9 +1,10 @@
 import { ECONOMY } from '../config/economy'
+import { daysBetween } from '../engine/time'
 import type { Difficulty } from '../engine/types'
-import { downloadJSON } from '../storage/exportImport'
+import type { ImportLosses } from '../storage/exportImport'
+import { exportData, isStorageSafe } from './backup'
 import type { AppContext } from './context'
 import { h, openSheet, toast } from './dom'
-import { errorText } from './messages'
 
 const DIFFICULTIES: { id: Difficulty; label: string }[] = [
   { id: 'hard', label: 'ยาก' },
@@ -39,7 +40,7 @@ export function openSettingsSheet(ctx: AppContext, difficulty?: (closeSheet: () 
       if (!file) return
       const json = await file.text()
       input.value = ''
-      confirmImport(ctx, json, file.name, () => sheet.close())
+      await confirmImport(ctx, json, file.name, () => sheet.close())
     },
   })
 
@@ -59,33 +60,32 @@ export function openSettingsSheet(ctx: AppContext, difficulty?: (closeSheet: () 
 
     h('p', { class: 'label' }, 'สำรองข้อมูล'),
     h('p', { class: 'hint' }, 'ข้อมูลอยู่ในเครื่องนี้เท่านั้น ส่งออกเก็บไว้สัปดาห์ละครั้งจะอุ่นใจกว่า'),
+    h('p', { class: 'hint' }, settings.lastBackupDay === undefined ? 'ยังไม่เคยสำรองข้อมูล'
+      : settings.lastBackupDay === ctx.state.gameDay ? 'สำรองล่าสุดวันนี้'
+      : `สำรองล่าสุดเมื่อ ${daysBetween(settings.lastBackupDay, ctx.state.gameDay)} วันก่อน`),
+    !isStorageSafe() && h('p', { class: 'note' }, 'เครื่องนี้อาจล้างข้อมูลเกมเองได้ถ้าพื้นที่ใกล้เต็ม สำรองบ่อยขึ้นหน่อยนะครับ'),
     h('button', { class: 'btn', type: 'button', onclick: () => exportData(ctx) }, 'ส่งออกข้อมูล (JSON)'),
     h('label', { class: 'btn quiet import-btn' }, 'นำเข้าข้อมูล (JSON)', importInput),
   ))
 }
 
-async function exportData(ctx: AppContext): Promise<void> {
-  const name = `floating-island-${ctx.state.gameDay}.json`
-  try {
-    const json = await ctx.game.exportJson()
-    const file = new File([json], name, { type: 'application/json' })
-    // An installed iOS app saves files most reliably through the share sheet ("Save to Files").
-    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] })
-        return
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return
-      }
-    }
-    downloadJSON(json, name)
-    toast('ส่งออกข้อมูลแล้วครับ')
-  } catch (e) {
-    toast(errorText(e))
-  }
-}
+/** In the order the player would miss them */
+const LOSS_TEXT: [keyof ImportLosses, string, string][] = [
+  ['quests', 'เควสต์ที่ทำแล้ว', 'อัน'], ['buildings', 'อาคาร', 'หลัง'], ['animals', 'สัตว์', 'ตัว'],
+  ['eggs', 'ไข่ที่ยังไม่ฟัก', 'ใบ'], ['drugCards', 'การ์ดยา', 'ใบ'], ['books', 'หนังสือ', 'เล่ม'],
+]
+const BAD_FILE = 'ไฟล์นี้ใช้ไม่ได้ ข้อมูลเดิมยังอยู่ครบ ลองเลือกไฟล์ที่ส่งออกจากเกมนี้นะครับ'
 
-function confirmImport(ctx: AppContext, json: string, fileName: string, onDone: () => void): void {
+async function confirmImport(ctx: AppContext, json: string, fileName: string, onDone: () => void): Promise<void> {
+  let losses: ImportLosses
+  try {
+    losses = await ctx.game.importLosses(json)
+  } catch (e) {
+    console.error(e)
+    toast(BAD_FILE)
+    return
+  }
+  const lost = LOSS_TEXT.filter(([key]) => losses[key] > 0)
   const sheet = openSheet('นำเข้าข้อมูลนี้ไหม')
   const error = h('p', { class: 'form-error', role: 'alert' })
   const confirm = async () => {
@@ -93,7 +93,7 @@ function confirmImport(ctx: AppContext, json: string, fileName: string, onDone: 
       await ctx.game.importJson(json)
     } catch (e) {
       console.error(e)
-      error.textContent = 'ไฟล์นี้ใช้ไม่ได้ ข้อมูลเดิมยังอยู่ครบ ลองเลือกไฟล์ที่ส่งออกจากเกมนี้นะครับ'
+      error.textContent = BAD_FILE
       return
     }
     sheet.close()
@@ -102,7 +102,11 @@ function confirmImport(ctx: AppContext, json: string, fileName: string, onDone: 
     toast('นำเข้าข้อมูลแล้วครับ')
   }
   sheet.body.append(h('div', { class: 'form' },
-    h('p', {}, `ข้อมูลในเครื่องตอนนี้จะถูกแทนที่ด้วยไฟล์ ${fileName} ทั้งหมด และย้อนกลับไม่ได้ ถ้ายังไม่ได้สำรองไว้ ส่งออกก่อนจะปลอดภัยกว่า`),
+    h('p', {}, `ข้อมูลในเครื่องตอนนี้จะถูกแทนที่ด้วยไฟล์ ${fileName} ทั้งหมด และย้อนกลับไม่ได้`),
+    lost.length > 0 && h('div', { class: 'note', role: 'alert' },
+      h('strong', {}, 'ของในเครื่องที่ไม่มีในไฟล์นี้จะหายไป'),
+      h('ul', { class: 'losses' }, ...lost.map(([key, name, unit]) => h('li', {}, `${name} ${losses[key]} ${unit}`)))),
+    h('button', { class: 'btn wide', type: 'button', onclick: () => exportData(ctx) }, 'สำรองข้อมูลตอนนี้ก่อน'),
     error,
     h('button', { class: 'btn primary wide', type: 'button', onclick: confirm }, 'แทนที่ข้อมูล'),
     h('button', { class: 'btn quiet', type: 'button', onclick: () => sheet.close() }, 'ยกเลิก')))

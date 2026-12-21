@@ -66,7 +66,7 @@ export async function startApp(root: HTMLElement, game: Game, phase2: Phase2Ui |
     } else {
       coins.textContent = `🪙 ${balance}`
     }
-    bubble.textContent = getGreeting(new Date(), state.quests.filter(q => q.game_day === state.gameDay).length)
+    bubble.textContent = getGreeting(new Date(), state.quests.filter(q => q.game_day === state.gameDay).map(q => q.area), false)
     bubble.hidden = tab !== 'island' || phase2 !== null
     screen.hidden = tab === 'island'
     for (const button of nav.querySelectorAll('button')) {

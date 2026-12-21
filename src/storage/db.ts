@@ -183,6 +183,7 @@ export interface SettingsRow {
   weeklyGoal: number
   libraryDifficulty: Difficulty
   weeklyGoalClaimedWeek: string  // weekStart of last claimed week; '' = never
+  lastBackupDay?: string  // game day of the last export; missing = never
 }
 
 // --- Schema ---

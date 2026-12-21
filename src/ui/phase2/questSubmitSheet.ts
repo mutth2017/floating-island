@@ -3,6 +3,7 @@ import { CHINESE_TOPICS, LANGUAGES } from '../../data/languageTopics'
 import type { DailyPick, Language } from '../../storage/db'
 import type { AppContext } from '../context'
 import { h, openSheet } from '../dom'
+import { clearDraft, draftPhotos, keepDraft } from '../drafts'
 import { errorText } from '../messages'
 import { showSuccess } from '../submitSheet'
 import { createField, segmented, type FieldContext } from './evidenceFields'
@@ -15,7 +16,7 @@ export function openQuestSubmitSheet(ctx: AppContext, pick: DailyPick): void {
   const error = h('p', { class: 'form-error', role: 'alert' })
   const send = h('button', { class: 'btn primary wide', type: 'submit' }, 'ส่งหลักฐาน')
   const fieldContext: FieldContext = {
-    state, quest: def,
+    state, quest: def, photos: draftPhotos(pick.id),
     setBusy: busy => { send.disabled = busy },
     setError: message => { error.textContent = message },
   }
@@ -49,13 +50,16 @@ export function openQuestSubmitSheet(ctx: AppContext, pick: DailyPick): void {
       send.disabled = false
       return
     }
+    clearDraft(pick.id)
     sheet.close()
     showSuccess(ctx, result)
     await ctx.refresh()
   }
 
-  sheet.body.append(h('form', { class: 'form', novalidate: true, onsubmit: submit },
-    languagePicker, ...fields.map(f => f.element), error, send))
+  const form = h('form', { class: 'form', novalidate: true, onsubmit: submit },
+    languagePicker, ...fields.map(f => f.element), error, send)
+  keepDraft(form, pick.id, state.picks)
+  sheet.body.append(form)
 }
 
 export function chineseTopicNote(ctx: AppContext): HTMLElement {

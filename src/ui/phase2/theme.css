@@ -91,6 +91,7 @@
 }
 .journey-title .icon { width: 28px; height: 28px; }
 .journey-greeting { color: var(--ink-soft); text-align: center; }
+.journey-backup { min-height: 44px; margin: -8px 0; color: #9a4a12; font: inherit; font-weight: 600; text-decoration: underline; text-align: center; background: none; border: 0; }
 .journey-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 22px; }
 .journey-stats { display: grid; gap: 6px; white-space: nowrap; }
 .amount { display: inline-flex; align-items: center; gap: 4px; }

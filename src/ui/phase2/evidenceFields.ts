@@ -23,6 +23,7 @@ export interface FieldView {
 export interface FieldContext {
   state: GameState
   quest: QuestDef
+  photos: Map<string, string>
   setBusy(busy: boolean): void
   setError(message: string): void
 }
@@ -60,7 +61,7 @@ export function createField(field: EvidenceField, ctx: FieldContext): FieldView 
       return { element: h('div', {}, h('label', { for: id }, field.label), input), read: () => ({ link: input.value }) }
     }
     case 'photo': {
-      const photo = createPhotoField('ถ่ายรูป', field.label, ctx.setBusy, ctx.setError)
+      const photo = createPhotoField('ถ่ายรูป', field.label, ctx.setBusy, ctx.setError, ctx.photos)
       return {
         element: h('div', {}, h('p', { class: 'label' }, field.label), photo.element),
         read: () => ({ photo: photo.get() }),

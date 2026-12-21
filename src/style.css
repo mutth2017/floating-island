@@ -212,6 +212,7 @@ section, .list { display: grid; gap: 10px; }
   cursor: pointer;
 }
 .btn.primary { background: var(--accent); color: #fff; }
+.losses { margin: 4px 0 0; padding-left: 20px; }
 .btn.quiet { padding-inline: 10px; background: none; color: var(--ink-soft); font-weight: 500; }
 .btn.wide { width: 100%; min-height: 52px; font-size: 1.0625rem; }
 .btn:disabled { opacity: 0.5; cursor: default; }

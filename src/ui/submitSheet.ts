@@ -4,6 +4,7 @@ import { SUMMARY_LINES } from '../engine/evidence'
 import type { BookRow, DailyPick } from '../storage/db'
 import type { AppContext } from './context'
 import { h, openSheet, progressBar } from './dom'
+import { clearDraft, draftPhotos, keepDraft } from './drafts'
 import { errorText } from './messages'
 import { parsePage } from './parse'
 import { createPhotoField } from './photoField'
@@ -44,7 +45,7 @@ export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
   fillStart()
 
   const photo = def.evidenceType === 'photo' ? createPhotoField('ถ่ายรูปหน้าหนังสือ', 'รูปหน้าหนังสือที่ถ่าย',
-    busy => { send.disabled = busy }, message => { error.textContent = message }) : null
+    busy => { send.disabled = busy }, message => { error.textContent = message }, draftPhotos(pick.id)) : null
 
   // Summary
   // Phase 2 market quest: an idea to try, next to the pages
@@ -77,12 +78,13 @@ export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
       send.disabled = false
       return
     }
+    clearDraft(pick.id)
     sheet.close()
     showSuccess(ctx, result)
     await ctx.refresh()
   }
 
-  sheet.body.append(h('form', { class: 'form', novalidate: true, onsubmit: submit },
+  const form = h('form', { class: 'form', novalidate: true, onsubmit: submit },
     h('label', { for: 'q-book' }, 'หนังสือ'), select,
     h('div', { class: 'two-col' },
       h('div', {}, h('label', { for: 'q-start' }, 'จากหน้า'), start),
@@ -92,7 +94,9 @@ export function openSubmitSheet(ctx: AppContext, pick: DailyPick): void {
     lines.length > 0 && h('p', { class: 'label' }, extra?.kind === 'lines' ? extra.label : 'สรุป 3 บรรทัด'),
     ...lines,
     error, send,
-  ))
+  )
+  keepDraft(form, pick.id, ctx.state.picks)
+  sheet.body.append(form)
   end.focus()
 }
 

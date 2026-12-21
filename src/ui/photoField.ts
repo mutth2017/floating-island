@@ -6,13 +6,15 @@ export interface PhotoField {
   get(): string | null
 }
 
-/** Camera or gallery picker with a preview. `setBusy` runs while a photo is being shrunk. */
+/** Camera or gallery picker with a preview. `setBusy` runs while a photo is being shrunk.
+ * `kept` holds the photo of a form that was closed before it was sent. */
 export function createPhotoField(
   label: string, alt: string, setBusy: (busy: boolean) => void, setError: (message: string) => void,
+  kept?: Map<string, string>,
 ): PhotoField {
-  let photo: string | null = null
+  let photo: string | null = kept?.get(alt) ?? null
   let photoJob = 0
-  const preview = h('img', { class: 'photo-preview', alt, hidden: true })
+  const preview = h('img', { class: 'photo-preview', alt, hidden: photo === null, src: photo })
   const onPhoto = async (event: Event) => {
     const input = event.target as HTMLInputElement
     const file = input.files?.[0]
@@ -24,6 +26,7 @@ export function createPhotoField(
       const url = await photoToDataUrl(file)
       if (job !== photoJob) return
       photo = url
+      kept?.set(alt, url)
       preview.src = url
       preview.hidden = false
     } catch (e) {

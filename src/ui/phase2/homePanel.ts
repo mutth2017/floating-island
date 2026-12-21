@@ -2,6 +2,7 @@ import { companionId, mainPickCount } from '../../app/game'
 import { ECONOMY } from '../../config/economy'
 import { getGreeting } from '../../scene/greetings'
 import { animalPicture } from '../../scene/animalPictures'
+import { backupOverdue, exportData } from '../backup'
 import type { AppContext } from '../context'
 import { h, progressBar } from '../dom'
 import { icon } from './icons'
@@ -12,10 +13,14 @@ export function renderHome(ctx: AppContext): HTMLElement {
   const max = ECONOMY.maxQuestsPerDay
   const done = mainPickCount(state.picks.filter(p => p.doneQuestRowId))
   const waiting = state.picks.some(p => !p.doneQuestRowId)
-  const questsToday = state.quests.filter(q => q.game_day === state.gameDay).length
+  const areasToday = state.quests.filter(q => q.game_day === state.gameDay).map(q => q.area)
+  const overdue = backupOverdue(ctx)
   return h('section', { class: 'journey', 'aria-label': 'วันนี้' },
     h('h2', { class: 'journey-title' }, icon('compass'), 'การเดินทางวันนี้'),
-    h('p', { class: 'journey-greeting' }, getGreeting(new Date(), questsToday)),
+    overdue === null
+      ? h('p', { class: 'journey-greeting' }, getGreeting(new Date(), areasToday, state.phase2!.buildings.length > 1))
+      : h('button', { class: 'journey-backup', type: 'button', onclick: () => exportData(ctx) },
+          `ไม่ได้สำรองข้อมูลมา ${overdue} วัน แตะเพื่อเก็บไว้`),
     h('div', { class: 'journey-row' },
       h('div', { class: 'journey-stats' },
         h('div', { class: 'row' }, h('span', {}, 'เควสต์'), h('strong', {}, `${done}/${max}`)),

@@ -67,6 +67,33 @@ describe.each(Object.entries(files))('phase 1 export %s', (_name, json) => {
     await new Game(other, 'mut', true).importJson(backup)
     expect((await other.getPhase2('mut')).drugCards).toHaveLength(1)
   })
+
+  it('tells what an old file would remove, and changes nothing by asking', async () => {
+    const repo = await createRepo(`mig-${++seq}`, true)
+    const game = new Game(repo, 'mut', true)
+    await game.importJson(json)
+    await game.load(now)
+    const none = { quests: 0, books: 0, buildings: 0, animals: 0, eggs: 0, drugCards: 0 }
+    expect(await game.importLosses(json)).toEqual({ ...none, eggs: (await repo.getPhase2('mut')).eggs.length })
+
+    await game.build('garden', now)
+    await repo.commit({
+      drugCards: [{ id: 'c1', player_id: 'mut', name: 'ก', group: 'ข', indication: 'ค', side_effect: 'ง', created_at: '' }],
+      animals: [{ id: 'mut_grey_wolf', player_id: 'mut', animal_id: 'grey_wolf', rank: 'B', count: 1, affection: 0, obtained_at: '' }],
+    })
+    expect(await game.importLosses(json)).toMatchObject({ quests: 0, buildings: 1, animals: 1, drugCards: 1 })
+    expect(await game.importLosses(await game.exportJson())).toEqual(none)
+    await expect(game.importLosses('{}')).rejects.toThrow()
+    expect((await repo.getPhase2('mut')).drugCards).toHaveLength(1)
+  })
+
+  it('remembers the day of the last backup', async () => {
+    const game = new Game(await createRepo(`mig-${++seq}`, true), 'mut', true)
+    await game.importJson(json)
+    await game.markBackup(now)
+    const { settings } = await game.load(now)
+    expect(settings).toEqual({ ...before.settings, lastBackupDay: '2026-12-28' })
+  })
 })
 
 describe('with the switch off', () => {

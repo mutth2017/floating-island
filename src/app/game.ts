@@ -26,7 +26,7 @@ import { DEFAULT_PLAYER } from '../storage/db'
 import type {
   BookRow, BoxRow, BuildingRow, DailyPick, DailyPicksRow, DrugCardRow, EggProgressRow, EggRow, InventoryRow, Language, QuestRow, QuizAttemptRow, SettingsRow, WalletTxRow,
 } from '../storage/db'
-import { exportAll, importAll } from '../storage/exportImport'
+import { exportAll, importAll, importLosses, type ImportLosses } from '../storage/exportImport'
 import type { Phase2Rows, StorageRepo, Writes } from '../storage/repo'
 import { setUpPhase2 } from './phase2Setup'
 import { ECONOMY } from '../config/economy'
@@ -393,6 +393,11 @@ export class Game {
     })
   }
 
+  /** Quests already done with this card stay in the history. */
+  deleteDrugCard(id: string): Promise<void> {
+    return this.run(() => this.repo.deleteDrugCard(id))
+  }
+
   private cardRow(id: string, card: DrugCardInput, createdAt: string): DrugCardRow {
     return {
       id, player_id: this.playerId, name: card.name.trim(), group: card.group.trim(),
@@ -565,6 +570,19 @@ export class Game {
 
   exportJson(): Promise<string> {
     return this.run(() => exportAll(this.repo, this.playerId))
+  }
+
+  /** Remembers that the player has just saved a backup file. */
+  markBackup(now: Date): Promise<void> {
+    return this.run(async () => {
+      const { settings, gameDay } = await this.read(now)
+      await this.repo.saveSettings({ ...settings, lastBackupDay: gameDay })
+    })
+  }
+
+  /** What importing this file would remove from the device. Rejects if the file cannot be used. */
+  importLosses(json: string): Promise<ImportLosses> {
+    return this.run(() => importLosses(this.repo, json, this.playerId))
   }
 
   /** Replaces all data. The caller asks for confirmation first. */

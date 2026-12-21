@@ -213,6 +213,10 @@ export class StorageRepo {
     await this.use(db => db.put('settings', settings))
   }
 
+  async deleteDrugCard(id: string): Promise<void> {
+    await this.use(db => db.delete('drugCards', id))
+  }
+
   // --- Clear (used before import) ---
 
   async clearPlayerData(playerId: string): Promise<void> {
